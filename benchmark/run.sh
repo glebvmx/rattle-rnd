@@ -13,9 +13,9 @@ fi
 echo "== liblz4 =="
 ./lz4_ref "$corpus" "$corpus.lz4" "$rounds"
 
-if [ -x ../bazel-bin/rattle_rnd/decompress ]; then
+if [ -x ../bazel-bin/decompress/decompress ]; then
     echo "== rattle-rnd =="
-    ../bazel-bin/rattle_rnd/decompress "$corpus.lz4" "$corpus.out" "$rounds"
+    ../bazel-bin/decompress/decompress "$corpus.lz4" "$corpus.out" "$rounds"
 else
     echo '(the Rattle decompressor is not built yet)'
 fi
