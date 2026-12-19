@@ -10,10 +10,8 @@
 //! token, then a two-byte little-endian offset, then the match copies bytes
 //! from that far back in the output. The last sequence holds literals only.
 //!
-//! A contract can't call a function `f`, so it names `twin.f`, which the
-//! contract of `f` ties to what `f` returns.
-
-#![total]
+//! The model is `specs/Lz4.antt`. Every function that a contract names is
+//! tied to its twin there by the contract of that function.
 
 ghost { use Rattle.lz4.specs.Lz4 as twin };
 ghost { from Rattle.lz4.specs.Lz4 use ◌leaving◌ };
@@ -42,10 +40,12 @@ fn extended(n: usize, bytes: &mut &[u8]) -> Option<usize>
 {
     let mut total = n;
     loop {
-        let b = *bytes.first()?;
-        *bytes = &bytes[1..];
-        total += b as usize;
-        if b != 255 {
+        let [b, rest @ ..] = *bytes else {
+            return None;
+        };
+        *bytes = rest;
+        total += *b as usize;
+        if *b != 255 {
             return Some(total);
         }
     }
@@ -81,10 +81,11 @@ fn match_length(token: u8, bytes: &mut &[u8]) -> Option<usize>
 fn offset_of(bytes: &mut &[u8]) -> Option<usize>
     ensures { result leaving bytes.new.now ≡ twin.offset_of bytes.old.now }
 {
-    let low = *bytes.first()? as usize;
-    let high = *bytes.get(1)? as usize;
-    *bytes = &bytes[2..];
-    Some(low + 256 * high)
+    let [low, high, rest @ ..] = *bytes else {
+        return None;
+    };
+    *bytes = rest;
+    Some(*low as usize + 256 * *high as usize)
 }
 
 /// The bytes of a match, copied from `out` `offset` back.
@@ -106,9 +107,11 @@ fn sequences(bytes: &mut &[u8], mut out: Vec<u8>) -> Option<Vec<u8>>
     ensures { result leaving bytes.new.now ≡ twin.sequences bytes.old.now out }
 {
     loop {
-        let token = *bytes.first()?;
-        *bytes = &bytes[1..];
-        let lit_len = literal_length(token, bytes)?;
+        let [token, rest @ ..] = *bytes else {
+            return None;
+        };
+        *bytes = rest;
+        let lit_len = literal_length(*token, bytes)?;
         if bytes.len() < lit_len {
             return None;
         }
@@ -123,7 +126,7 @@ fn sequences(bytes: &mut &[u8], mut out: Vec<u8>) -> Option<Vec<u8>>
         if offset == 0 || offset > out.len() {
             return None;
         }
-        let match_len = match_length(token, bytes)?;
+        let match_len = match_length(*token, bytes)?;
         copy_match(offset, match_len, &mut out);
     }
 }
