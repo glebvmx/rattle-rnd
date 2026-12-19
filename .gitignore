@@ -7,3 +7,4 @@ benchmark/lz4_ref.o
 *.o
 corpus/
 vendor/
+model-check/
