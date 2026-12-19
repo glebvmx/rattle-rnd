@@ -15,7 +15,8 @@
 
 #![total]
 
-ghost { use Rattle.rattle_rnd.specs.Lz4 as twin };
+ghost { use Rattle.lz4.specs.Lz4 as twin };
+ghost { from Rattle.lz4.specs.Lz4 use ◌leaving◌ };
 
 /// The minimum length of a match. The token's low nibble is added to it.
 const MIN_MATCH: usize = 4;
@@ -91,8 +92,8 @@ fn offset_of(bytes: &mut &[u8]) -> Option<usize>
 /// A copy may overlap itself: a byte that is copied is copied again by the
 /// bytes after it, so the match repeats the output it reads.
 fn copy_match(offset: usize, n: usize, out: &mut Vec<u8>)
-    requires { 0 < offset ≤ out.len() }
-    ensures { out.new ≡ twin.match_bytes offset n out.old.now }
+    requires { 1 ≤ offset × offset ≤ length out.old }
+    ensures { out.new ≡ twin.match_bytes offset n out.old }
 {
     for _ in 0..n {
         let byte = out[out.len() - offset];
@@ -102,7 +103,7 @@ fn copy_match(offset: usize, n: usize, out: &mut Vec<u8>)
 
 /// The sequences of a block. `out` is the output so far.
 fn sequences(bytes: &mut &[u8], mut out: Vec<u8>) -> Option<Vec<u8>>
-    ensures { result leaving bytes.new.now ≡ twin.sequences bytes.old.now out.now }
+    ensures { result leaving bytes.new.now ≡ twin.sequences bytes.old.now out }
 {
     loop {
         let token = *bytes.first()?;

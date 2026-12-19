@@ -1,17 +1,30 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Decodes an LZ4 block from a file and writes what it decodes to.
+//! `decompress`, from an LZ4 block file to the bytes it holds.
 
-#![targets("x86_64-linux")]
+#![dialect(Rust)]
 
-use std::io::{read_file, write_file};
+use lz4::decode;
 
 fn main() {
-    let path = std::env::args().nth(1).unwrap_or_else(|| "block.bin".to_string());
-    let block = read_file(&path).unwrap_or_else(|_| panic!("cannot read {path}"));
-    match crate::decode(&block) {
-        None => panic!("{path} is not a valid LZ4 block"),
-        Some(out) => write_file("block.out", &out).unwrap_or_else(|_| panic!("cannot write")),
+    let args: Vec<String> = std::env::args().collect();
+    if args.len() < 3 {
+        eprintln!("usage: {} <block> <output>", args[0]);
+        std::process::exit(2);
+    }
+    let block = std::fs::read(&args[1]).unwrap_or_else(|e| {
+        eprintln!("cannot read {}: {e}", args[1]);
+        std::process::exit(1);
+    });
+    match decode(&block) {
+        Some(out) => std::fs::write(&args[2], &out).unwrap_or_else(|e| {
+            eprintln!("cannot write {}: {e}", args[2]);
+            std::process::exit(1);
+        }),
+        None => {
+            eprintln!("{} is not a valid LZ4 block", args[1]);
+            std::process::exit(2);
+        }
     }
 }

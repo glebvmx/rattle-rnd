@@ -112,25 +112,30 @@ match_bytes offset n out = repeat n (suffix offset out)
 
 -- The sequences of a block. `out` is the output so far.
 --
--- The number of steps bounds the sequences, so that the recursion ends even
--- when the block is malformed.
-unfoldable pub sequences : ℕ → List ℕ → List ℕ → Option (List ℕ)
-sequences zero input out = none
-sequences (suc steps) input out =
+-- Gives what the block decodes to, and what is left of its bytes (which is
+-- nothing for a well-formed block). The number of steps bounds the sequences,
+-- so that the recursion ends even when the block is malformed.
+unfoldable pub sequences_steps : ℕ → List ℕ → List ℕ → Option (List ℕ × List ℕ)
+sequences_steps zero input out = none
+sequences_steps (suc steps) input out =
     elim (first input) [ none ↦ none | some p ↦
         elim (literal_length p.0 p.1) [ none ↦ none | some q ↦
             elim (take_bytes q.0 q.1) [ none ↦ none | some r ↦
                 let out1 = out ++ r.0 in
                 elim r.1 [
-                    [] ↦ some out1
+                    [] ↦ some (out1, [])
                 | _ ↦
                     elim (offset_of r.1) [ none ↦ none | some s ↦
                         cond (eqb s.0 0) none
                             (cond (not (leb s.0 (length out1))) none
                                 (elim (match_length p.0 s.1) [ none ↦ none | some t ↦
-                                    sequences steps t.1 (out1 ++ match_bytes s.0 t.0 out1) ])) ]
+                                    sequences_steps steps t.1 (out1 ++ match_bytes s.0 t.0 out1) ])) ]
                 ] ] ] ]
+
+-- The sequences of a block, with the steps that bound them.
+unfoldable pub sequences : List ℕ → List ℕ → Option (List ℕ × List ℕ)
+sequences input out = sequences_steps (length input + 1) input out
 
 -- What a block decodes to.
 unfoldable pub decode : List ℕ → Option (List ℕ)
-decode input = sequences (length input + 1) input []
+decode input = elim (sequences input []) [ none ↦ none | some p ↦ some p.0 ]
