@@ -141,6 +141,24 @@ python3 benchmark/check_model.py 200    # 200 and 1000
 
 It exits with a non-zero status if a check fails.
 
+## Checking the binary against liblz4
+
+`benchmark/check_binary.py` runs the built `decompress` against `liblz4`:
+
+- well-formed: `liblz4` compresses random input, and the binary decodes it back
+  to the same bytes;
+- malformed: on random bytes, the binary accepts exactly the blocks that
+  `LZ4_decompress_safe` accepts, and decodes them to the same bytes.
+
+```sh
+bazel build //decompress:decompress
+benchmark/build.sh
+python3 benchmark/check_binary.py        # 40 well-formed blocks and 120 malformed ones
+python3 benchmark/check_binary.py 200    # 200 and 600
+```
+
+It exits with a non-zero status if a check fails.
+
 ## CI
 
 Each push to `main` and each pull request runs `.github/workflows/ci.yml` on a
