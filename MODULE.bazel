@@ -1,0 +1,7 @@
+"""rattle-rnd: a verified LZ4 block decompressor written in Rattle."""
+
+bazel_dep(name = "rattle")
+local_path_override(
+    module_name = "rattle",
+    path = "vendor/rattle",
+)

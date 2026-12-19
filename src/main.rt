@@ -1,0 +1,17 @@
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+
+//! Decodes an LZ4 block from a file and writes what it decodes to.
+
+#![targets("x86_64-linux")]
+
+use std::io::{read_file, write_file};
+
+fn main() {
+    let path = std::env::args().nth(1).unwrap_or_else(|| "block.bin".to_string());
+    let block = read_file(&path).unwrap_or_else(|_| panic!("cannot read {path}"));
+    match crate::decode(&block) {
+        None => panic!("{path} is not a valid LZ4 block"),
+        Some(out) => write_file("block.out", &out).unwrap_or_else(|_| panic!("cannot write")),
+    }
+}

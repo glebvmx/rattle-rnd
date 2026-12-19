@@ -1,0 +1,6 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+-- The proofs that the implementation agrees with the model.
+--
+-- The default tactic's line goes here, as in the Rattle guide.

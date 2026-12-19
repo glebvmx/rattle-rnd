@@ -1,0 +1,145 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+-- The LZ4 block format, as a mathematical model.
+--
+-- A block is a series of sequences. Each sequence starts with a token byte whose
+-- high nibble is a literal length and whose low nibble is a match length. Either
+-- length may be extended by further bytes: each byte adds 255 while it is 255,
+-- and then the last one adds its own value. The literals follow the token, then
+-- a two-byte little-endian offset, then the match copies bytes from that far
+-- back in the output.
+--
+-- The model is a function from the bytes of a block to the bytes it decodes to.
+-- It returns `none` for a block that is malformed: a token that runs out of
+-- bytes, an offset of zero, or an offset that reaches before the start of the
+-- output.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌/◌, ◌+◌, ◌*◌, ◌-◌
+from native.Bool use eqb, leb
+from std.Bool use Bool, false, true
+from std.List use List, [], ◌∷◌, ◌++◌, length
+from std.Option use Option, none, some
+
+-- The minimum length of a match. The token's low nibble is added to it.
+abbrev pub min_match : ℕ
+min_match = 4
+
+infix 40 ◌==◌
+abbrev pub ◌==◌ : ℕ → ℕ → Bool
+◌==◌ = eqb
+
+unfoldable pub choose {ℓ} : {X : Type ℓ} → Bool → X → X → X
+choose true x y = x
+choose false x y = y
+
+-- The token's high nibble: how many literals follow, before any extension.
+abbrev pub literal_field : ℕ → ℕ
+literal_field token = token / 16
+
+-- The token's low nibble: the match length, before the minimum and any extension.
+abbrev pub match_field : ℕ → ℕ
+match_field token = token % 16
+
+-- The first `n` bytes of `input`, and what is left of it.
+unfoldable pub take_bytes : ℕ → List ℕ → Option (List ℕ × List ℕ)
+take_bytes zero input = some ([], input)
+take_bytes (suc n) input =
+    match input with
+    | [] => none
+    | b ∷ rest =>
+        match take_bytes n rest with
+        | none => none
+        | some (taken, left) => some (b ∷ taken, left)
+
+-- The bytes of a length that the token extends: each byte adds its own value,
+-- and a byte of 255 means that another byte follows.
+unfoldable pub read_extension : List ℕ → Option (ℕ × List ℕ)
+read_extension [] = none
+read_extension (b ∷ bs) =
+    choose (b == 255)
+        (match read_extension bs of
+        | none => none
+        | some (total, rest) => some (255 + total, rest))
+        (some (b, bs))
+
+-- The literal length of a sequence: the token's high nibble, extended by the
+-- bytes that follow it when the nibble is 15.
+unfoldable pub literal_length : ℕ → List ℕ → Option (ℕ × List ℕ)
+literal_length token input =
+    let field = literal_field token in
+    choose (field == 15)
+        (match read_extension input of
+        | none => none
+        | some (extra, rest) => some (15 + extra, rest))
+        (some (field, input))
+
+-- The match length of a sequence: the token's low nibble plus the minimum,
+-- extended by the bytes that follow it when the nibble is 15.
+unfoldable pub match_length : ℕ → List ℕ → Option (ℕ × List ℕ)
+match_length token input =
+    let field = match_field token in
+    choose (field == 15)
+        (match read_extension input of
+        | none => none
+        | some (extra, rest) => some (15 + min_match + extra, rest))
+        (some (field + min_match, input))
+
+-- The offset of a match: two bytes, the low one first.
+unfoldable pub offset_of : List ℕ → Option (ℕ × List ℕ)
+offset_of (low ∷ high ∷ rest) = some (low + 256 * high, rest)
+offset_of _ = none
+
+-- The last `n` bytes of `out`.
+unfoldable pub suffix : ℕ → List ℕ → List ℕ
+suffix n out = drop (length out - n) out
+
+-- `xs` repeated often enough to fill `n` bytes.
+unfoldable pub repeat : ℕ → List ℕ → List ℕ
+repeat n xs = take n (copies (n / length xs + 1) xs)
+
+-- The bytes of a match, copied from `out` `offset` back.
+--
+-- A copy may overlap itself: a byte that is copied is copied again by the bytes
+-- after it, so the match repeats the output it reads.
+abbrev pub match_bytes : ℕ → ℕ → List ℕ → List ℕ
+match_bytes offset n out = repeat n (suffix offset out)
+
+-- How many sequences a block of `n` bytes can hold: each sequence takes at
+-- least a token byte.
+abbrev pub fuel : ℕ → ℕ
+fuel n = n + 1
+
+-- The sequences of a block. `out` is the output so far.
+unfoldable pub sequences : ℕ → List ℕ → List ℕ → Option (List ℕ)
+sequences zero input out = none
+sequences (suc steps) input out =
+    match input with
+    | [] => none
+    | token ∷ rest =>
+        match literal_length token rest of
+        | none => none
+        | some (lit_len, after_len) =>
+            match take_bytes lit_len after_len of
+            | none => none
+            | some (lits, after_lits) =>
+                let out1 = out ++ lits in
+                match after_lits with
+                | [] => some out1
+                | _ =>
+                    match offset_of after_lits of
+                    | none => none
+                    | some (offset, after_offset) =>
+                        choose (offset == 0)
+                            none
+                            (choose (offset > length out1)
+                                none
+                                (match match_length token after_offset of
+                                | none => none
+                                | some (match_len, after_match) =>
+                                    let out2 = out1 ++ match_bytes offset match_len out1 in
+                                    sequences steps after_match out2))
+
+-- What a block decodes to.
+unfoldable pub decode : List ℕ → Option (List ℕ)
+decode input = sequences (fuel (length input)) input []

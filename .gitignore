@@ -1,0 +1,9 @@
+bazel-*
+build/
+WORKSPACE.bazel
+WORKSPACE
+benchmark/lz4_ref
+benchmark/lz4_ref.o
+*.o
+corpus/
+vendor/

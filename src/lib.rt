@@ -1,0 +1,136 @@
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+
+//! The LZ4 block format: what a block decodes to.
+//!
+//! A block is a series of sequences. Each starts with a token byte whose high
+//! nibble is a literal length and whose low nibble is a match length. Either
+//! length may be extended by further bytes: each byte adds 255 while it is
+//! 255, and then the last one adds its own value. The literals follow the
+//! token, then a two-byte little-endian offset, then the match copies bytes
+//! from that far back in the output. The last sequence holds literals only.
+//!
+//! A contract can't call a function `f`, so it names `twin.f`, which the
+//! contract of `f` ties to what `f` returns.
+
+#![total]
+
+ghost { use Rattle.rattle_rnd.specs.Lz4 as twin };
+
+/// The minimum length of a match. The token's low nibble is added to it.
+const MIN_MATCH: usize = 4;
+
+/// The token's high nibble: how many literals follow, before any extension.
+fn literal_field(token: u8) -> usize
+    ensures { result ≡ twin.literal_field token.now }
+{
+    (token >> 4) as usize
+}
+
+/// The token's low nibble: the match length, before the minimum and any extension.
+fn match_field(token: u8) -> usize
+    ensures { result ≡ twin.match_field token.now }
+{
+    (token & 15) as usize
+}
+
+/// A length that the token names, extended by bytes that each add 255 while
+/// they are 255, and then the last one adds its own value.
+fn extended(n: usize, bytes: &mut &[u8]) -> Option<usize>
+    ensures { result leaving bytes.new.now ≡ twin.extended n bytes.old.now }
+{
+    let mut total = n;
+    loop {
+        let b = *bytes.first()?;
+        *bytes = &bytes[1..];
+        total += b as usize;
+        if b != 255 {
+            return Some(total);
+        }
+    }
+}
+
+/// The literal length of a sequence: the token's high nibble, extended by the
+/// bytes that follow it when the nibble is 15.
+fn literal_length(token: u8, bytes: &mut &[u8]) -> Option<usize>
+    ensures { result leaving bytes.new.now ≡ twin.literal_length token.now bytes.old.now }
+{
+    let field = literal_field(token);
+    if field == 15 {
+        extended(15, bytes)
+    } else {
+        Some(field)
+    }
+}
+
+/// The match length of a sequence: the token's low nibble plus the minimum,
+/// extended by the bytes that follow it when the nibble is 15.
+fn match_length(token: u8, bytes: &mut &[u8]) -> Option<usize>
+    ensures { result leaving bytes.new.now ≡ twin.match_length token.now bytes.old.now }
+{
+    let field = match_field(token);
+    if field == 15 {
+        extended(15 + MIN_MATCH, bytes)
+    } else {
+        Some(field + MIN_MATCH)
+    }
+}
+
+/// The offset of a match: two bytes, the low one first.
+fn offset_of(bytes: &mut &[u8]) -> Option<usize>
+    ensures { result leaving bytes.new.now ≡ twin.offset_of bytes.old.now }
+{
+    let low = *bytes.first()? as usize;
+    let high = *bytes.get(1)? as usize;
+    *bytes = &bytes[2..];
+    Some(low + 256 * high)
+}
+
+/// The bytes of a match, copied from `out` `offset` back.
+///
+/// A copy may overlap itself: a byte that is copied is copied again by the
+/// bytes after it, so the match repeats the output it reads.
+fn copy_match(offset: usize, n: usize, out: &mut Vec<u8>)
+    requires { 0 < offset ≤ out.len() }
+    ensures { out.new ≡ twin.match_bytes offset n out.old.now }
+{
+    for _ in 0..n {
+        let byte = out[out.len() - offset];
+        out.push(byte);
+    }
+}
+
+/// The sequences of a block. `out` is the output so far.
+fn sequences(bytes: &mut &[u8], mut out: Vec<u8>) -> Option<Vec<u8>>
+    ensures { result leaving bytes.new.now ≡ twin.sequences bytes.old.now out.now }
+{
+    loop {
+        let token = *bytes.first()?;
+        *bytes = &bytes[1..];
+        let lit_len = literal_length(token, bytes)?;
+        if bytes.len() < lit_len {
+            return None;
+        }
+        for i in 0..lit_len {
+            out.push(bytes[i]);
+        }
+        *bytes = &bytes[lit_len..];
+        if bytes.is_empty() {
+            return Some(out);
+        }
+        let offset = offset_of(bytes)?;
+        if offset == 0 || offset > out.len() {
+            return None;
+        }
+        let match_len = match_length(token, bytes)?;
+        copy_match(offset, match_len, &mut out);
+    }
+}
+
+/// What a block decodes to.
+pub fn decode(block: &[u8]) -> Option<Vec<u8>>
+    ensures { result ≡ twin.decode block.now }
+{
+    let mut bytes = block;
+    sequences(&mut bytes, Vec::new())
+}

@@ -1,0 +1,2 @@
+# Takes the options for Rattle's folder.
+try-import %workspace%/vendor/rattle/user.bazelrc
