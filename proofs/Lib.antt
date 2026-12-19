@@ -2,5 +2,7 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 -- The proofs that the implementation agrees with the model.
---
--- The default tactic's line goes here, as in the Rattle guide.
+mod Parsing
+mod Takes
+pub mod Lz4
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic

@@ -1,0 +1,401 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from RattleGenerated.Prelude use ThisTarget
+mod Lz4 {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Traits.Clone use equal_appends
+use Rattle.lz4.crate.needs {𝓁} as needs
+from Rattle.lz4.crate.proofs.Parsing use
+    Looping, err, held, loop-ends, loop-fails, loop-starts, loop-turns, ok, read
+from Rattle.lz4.crate.proofs.Takes use takes-next_byte, takes-next_sequence
+from Rattle.lz4.specs.Lz4 use
+    copy_back, decode, extended, literal_length, literals, match_length, max_length, next_byte,
+    next_sequence, offset_of, sequences
+from Rattle.lz4.specs.Parser use
+    Parser, Turn, again, and_then, done, next, peek, pure, require, times, if◌then◌else◌, ◌==◌,
+    ◌>>=◌, ◌>>◌, ◌leaving◌, ◌≤?◌
+from RattleLanguage.Target use address_space
+from native.Bool use leb
+from native.List use get_or, length, length-append, length-eq-zero_iff
+from native.Nat use mod-eq_of_lt, sub-zero
+from std.Bool use false, true
+from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Option use Option, none, some
+from std.Path use ap, ap₂, refl, sym, ◌∙◌, ◌≡◌
+
+-- ---- require
+
+pub require-returns : needs.require-returns-goal
+unfolding if◌then◌else◌ ◌leaving◌
+require-returns known = elim known.if-holds.branch [
+  | inl way ↦ rw (way.value-is, way.if-holds.is) (λ input. refl)
+  | inr way ↦ rw (way.value-is, way.if-holds.is) (λ input. refl)
+]
+
+-- ---- next
+
+mod _ where
+  unfolding next ◌leaving◌
+
+  pub next-returns-else-len-ge1 : needs.next-returns-else-len-ge1-goal
+  next-returns-else-len-ge1 known =
+      let empty : known.args.bytes.old.now ≡ [] =
+        (length-eq-zero_iff known.args.bytes.old.now).0 omega in
+      rw empty
+
+  pub next-returns : needs.next-returns-goal
+  next-returns known =
+      rw (known.end-bytes, known.element-bytes.starts, sym known.middle-rest.ensures.rest)
+
+-- ---- the lengths of a token
+
+mod _ where
+  unfolding literal_length if◌then◌else◌ ◌leaving◌
+
+  pub literal_length-returns : needs.literal_length-returns-goal
+  literal_length-returns known = elim known.if-field-eq15.branch [
+    | inl way ↦
+        rw (way.value-is, sym known.literal_field-field.ensures.value, way.if-field-eq15.is)
+          way.extended.ensures.value
+    | inr way ↦
+        let other : (known.literal_field-field.result == 15) ≡ false = grind_qf in
+        rw (way.value-is, way.end-bytes, sym known.literal_field-field.ensures.value, other)
+  ]
+
+mod _ where
+  unfolding match_length if◌then◌else◌ ◌leaving◌
+
+  pub match_length-returns : needs.match_length-returns-goal
+  match_length-returns known = elim known.if-field-eq15.branch [
+    | inl way ↦
+        rw (way.value-is, sym known.match_field-field.ensures.value, way.if-field-eq15.is)
+          way.extended.ensures.value
+    | inr way ↦
+        let other : (known.match_field-field.result == 15) ≡ false = grind_qf in
+        rw (way.value-is, way.end-bytes, sym known.match_field-field.ensures.value, other)
+  ]
+
+-- ---- a length that the token extends
+
+-- The guard of the implementation, as the model writes it.
+guard : (total b : ℕ) → b < 2 ^ 8 → leb total (18446744073709551615 - b) ≡ leb (total + b) max_length
+guard total b small = grind_qf
+
+-- What a turn of `next_byte` gives, by its last byte.
+turns : (total b : ℕ) → (b == 255) ≡ true
+    → (if b == 255 then again (total + 255) else done (total + b)) ≡ again (total + 255)
+unfolding if◌then◌else◌
+turns total b is = ap (λ c. if c then again (total + 255) else done (total + b)) is
+
+ends : (total b : ℕ) → (b == 255) ≡ false
+    → (if b == 255 then again (total + 255) else done (total + b)) ≡ done (total + b)
+unfolding if◌then◌else◌
+ends total b is = ap (λ c. if c then again (total + 255) else done (total + b)) is
+
+mod _ where
+  unfolding next_byte and_then
+
+  pub extended-loop-b-init : needs.extended-loop-b-init-goal
+  extended-loop-b-init known = loop-starts _ _ _
+
+  pub extended-returns-in_err-b : needs.extended-returns-in_err-b-goal
+  extended-returns-in_err-b known =
+      loop-fails _ known.loop-b.invariant (err known.next-b.ensures.value known.in_err-b.is)
+
+  pub extended-returns-in_err-require : needs.extended-returns-in_err-require-goal
+  extended-returns-in_err-require known =
+      let call = rw (guard _ _ known.ranges-value-field-0.value) at known.require.ensures.value in
+      loop-fails _ known.loop-b.invariant (
+        ok known.next-b.ensures.value known.in_ok-b.is ∙ err (call _) known.in_err-require.is)
+
+  pub extended-overflow_add-total : needs.extended-overflow_add-total-goal
+  extended-overflow_add-total known =
+      let call = rw (guard _ _ known.ranges-value-field-0.value) at known.require.ensures.value in
+      grind_qf (held call known.in_ok-require.is, known.wide_words.address_space)
+
+  pub extended-returns-then-b-ne255 : needs.extended-returns-then-b-ne255-goal
+  extended-returns-then-b-ne255 known =
+      let call = rw (guard _ _ known.ranges-value-field-0.value) at known.require.ensures.value in
+      rw known.end-bytes (
+        loop-ends _ known.loop-b.invariant (
+          ok known.next-b.ensures.value known.in_ok-b.is
+          ∙ ok (call _) known.in_ok-require.is
+          ∙ ap (λ t. some (t, known.borrow-next.new.now))
+              (ends known.loop-b.total known.in_ok-b.field-0 (grind_qf known.if-b-ne255.is)
+                ∙ ap (λ t. done t) (sym known.total.is))))
+
+  pub extended-loop-b-preserved : needs.extended-loop-b-preserved-goal
+  extended-loop-b-preserved known =
+      let call = rw (guard _ _ known.ranges-value-field-0.value) at known.require.ensures.value in
+      let sum : known.loop-b.total + 255 ≡ known.total.result =
+        rw known.if-b-ne255.is at (sym known.total.is) in
+      (loop-turns _ known.loop-b.invariant (takes-next_byte _) (
+        ok known.next-b.ensures.value known.in_ok-b.is
+        ∙ ok (call _) known.in_ok-require.is
+        ∙ ap (λ t. some (t, known.borrow-next.new.now))
+            (turns known.loop-b.total known.in_ok-b.field-0 (grind_qf known.if-b-ne255.is)
+              ∙ ap (λ t. again t) sum))).0
+
+-- ---- the offset
+
+mod _ where
+  unfolding offset_of and_then ◌leaving◌
+
+  pub offset_of-returns-in_err-low : needs.offset_of-returns-in_err-low-goal
+  offset_of-returns-in_err-low known = sym (err known.next-low.ensures.value known.in_err-low.is)
+
+  pub offset_of-returns-in_err-high : needs.offset_of-returns-in_err-high-goal
+  offset_of-returns-in_err-high known = sym (
+      ok known.next-low.ensures.value known.in_ok-low.is
+      ∙ err known.next-high.ensures.value known.in_err-high.is)
+
+  pub offset_of-returns : needs.offset_of-returns-goal
+  offset_of-returns known = sym (
+      ok known.next-low.ensures.value known.in_ok-low.is
+      ∙ ok known.next-high.ensures.value known.in_ok-high.is)
+
+-- ---- the literals
+
+abbrev adding : (p : Parser ℕ) (n : ℕ) (out : List ℕ) → Parser (List ℕ)
+adding p n out input = and_then (times n p input) λ more. pure (out ++ more)
+
+one_more : {p : Parser ℕ} {out input : List ℕ} (n m : ℕ)
+    → n ≡ suc m
+    → adding p n out input ≡ and_then (p input) λ x. adding p m (out ++ [ x ])
+unfolding times and_then
+one_more {p} {out} {input} n m is = rw is (first (p input))
+  where
+    others : (x : ℕ) (d : Option (List ℕ × List ℕ))
+        → and_then (and_then d λ xs. pure (x ∷ xs)) (λ more. pure (out ++ more))
+          ≡ and_then d λ more. pure ((out ++ [ x ]) ++ more)
+    others x none = refl
+    others x (some it) = rw (append_assoc out [ x ] it.0)
+
+    first : (d : Option (ℕ × List ℕ))
+        → and_then
+            (and_then d λ x rest. and_then (times m p rest) λ xs. pure (x ∷ xs))
+            (λ more. pure (out ++ more))
+          ≡ and_then d λ x. adding p m (out ++ [ x ])
+    first none = refl
+    first (some it) = others it.0 _
+
+no_more :
+    {p : Parser ℕ} {out input : List ℕ} (n : ℕ) → n ≡ 0 → adding p n out input ≡ some (out, input)
+unfolding times and_then
+no_more {out = out} n is = rw (is, append-nil out)
+
+same : (d : Option (List ℕ × List ℕ)) → and_then d (λ more. pure more) ≡ d
+unfolding and_then
+same none = refl
+same (some it) = refl
+
+mod _ where
+  unfolding times ◌leaving◌
+
+  pub literals-loop-bytes-init : needs.literals-loop-bytes-init-goal
+  literals-loop-bytes-init known =
+      rw (sub-zero known.args.n, known.new-out.ensures.value) (sym (same _))
+
+  pub literals-loop-bytes-preserved : needs.literals-loop-bytes-preserved-goal
+  literals-loop-bytes-preserved known =
+      let i = known.loop-bytes.for-counter in
+      let fits : i + 1 < address_space known.target = omega in
+      rw (mod-eq_of_lt fits, known.push.ensures.value) (
+        known.loop-bytes.invariant
+        ∙ one_more _ (known.args.n - (i + 1)) omega
+        ∙ ok known.next.ensures.value known.in_ok-next.is)
+
+  pub literals-returns-in_err-next : needs.literals-returns-in_err-next-goal
+  literals-returns-in_err-next known = sym (
+      known.loop-bytes.invariant
+      ∙ one_more _ (known.args.n - (known.loop-bytes.for-counter + 1)) omega
+      ∙ err known.next.ensures.value known.in_err-next.is)
+
+  pub literals-returns : needs.literals-returns-goal
+  literals-returns known = rw known.end-bytes (
+      sym (known.loop-bytes.invariant ∙ no_more _ omega))
+
+-- ---- copying
+
+mod _ where
+  unfolding copy_back
+
+  pub copy_back-loop-out-preserved : needs.copy_back-loop-out-preserved-goal
+  copy_back-loop-out-preserved known =
+      let i = known.loop-out.for-counter in
+      let fits : i + 1 < address_space known.target = omega in
+      let left : known.args.len - i ≡ suc (known.args.len - (i + 1)) = omega in
+      let byte =
+        read known.loop-out.out _
+          (rw (known.deref.ensures.value, known.len.ensures.value) at known.element-value.is) in
+      rw (mod-eq_of_lt fits, known.push.ensures.value, byte, length-append)
+        (omega, rw left at known.loop-out.invariant.1)
+
+  pub copy_back-returns : needs.copy_back-returns-goal
+  copy_back-returns known =
+      let left : known.args.len - known.loop-out.for-counter ≡ 0 = omega in
+      known.end-out ∙ rw left at known.loop-out.invariant.1
+
+-- ---- the sequences
+
+-- What a turn gives, by whether the input that is left is empty.
+peek_if : {X : Type 0} (input : List ℕ) (x y : Parser X)
+    → (length input == 0) ≡ true
+    → and_then (peek input) (λ rest. (if length rest == 0 then x else y)) ≡ x input
+unfolding and_then peek if◌then◌else◌
+peek_if input x y is = ap (λ c. (if c then x else y) input) is
+
+peek_if_not : {X : Type 0} (input : List ℕ) (x y : Parser X)
+    → (length input == 0) ≡ false
+    → and_then (peek input) (λ rest. (if length rest == 0 then x else y)) ≡ y input
+unfolding and_then peek if◌then◌else◌
+peek_if_not input x y is = ap (λ c. (if c then x else y) input) is
+
+mod _ where
+  unfolding next_sequence and_then if◌then◌else◌
+
+  pub sequences-loop-bytes-init : needs.sequences-loop-bytes-init-goal
+  sequences-loop-bytes-init known = rw known.new-out.ensures.value (loop-starts _ _ _)
+
+  pub sequences-returns-in_err-token : needs.sequences-returns-in_err-token-goal
+  sequences-returns-in_err-token known =
+      loop-fails _ known.loop-bytes.invariant
+        (err known.next-token.ensures.value known.in_err-token.is)
+
+  pub sequences-returns-in_err-lit_len : needs.sequences-returns-in_err-lit_len-goal
+  sequences-returns-in_err-lit_len known =
+      loop-fails _ known.loop-bytes.invariant (
+        ok known.next-token.ensures.value known.in_ok-token.is
+        ∙ err known.literal_length-lit_len.ensures.value known.in_err-lit_len.is)
+
+  pub sequences-returns-in_err-taken : needs.sequences-returns-in_err-taken-goal
+  sequences-returns-in_err-taken known =
+      loop-fails _ known.loop-bytes.invariant (
+        ok known.next-token.ensures.value known.in_ok-token.is
+        ∙ ok known.literal_length-lit_len.ensures.value known.in_ok-lit_len.is
+        ∙ err known.literals-taken.ensures.value known.in_err-taken.is)
+
+  pub sequences-returns-then-len-eq0 : needs.sequences-returns-then-len-eq0-goal
+  sequences-returns-then-len-eq0 known =
+      let out1 =
+        sym (rw known.deref.ensures.value at (equal_appends known.extend_from_slice.ensures.value)) in
+      let cond : (length known.borrow-literals.new.now == 0) ≡ true =
+        grind_qf (rw known.len.ensures.value at known.if-len-eq0.is) in
+      rw known.end-bytes (
+        loop-ends _ known.loop-bytes.invariant (
+          ok known.next-token.ensures.value known.in_ok-token.is
+          ∙ ok known.literal_length-lit_len.ensures.value known.in_ok-lit_len.is
+          ∙ ok known.literals-taken.ensures.value known.in_ok-taken.is
+          ∙ peek_if known.borrow-literals.new.now _ _ cond
+          ∙ ap (λ o. some (done o, known.borrow-literals.new.now)) out1))
+
+  pub sequences-returns-in_err-offset : needs.sequences-returns-in_err-offset-goal
+  sequences-returns-in_err-offset known =
+      let cond : (length known.borrow-literals.new.now == 0) ≡ false =
+        grind_qf (rw known.len.ensures.value at known.if-len-eq0.is) in
+      loop-fails _ known.loop-bytes.invariant (
+        ok known.next-token.ensures.value known.in_ok-token.is
+        ∙ ok known.literal_length-lit_len.ensures.value known.in_ok-lit_len.is
+        ∙ ok known.literals-taken.ensures.value known.in_ok-taken.is
+        ∙ peek_if_not known.borrow-literals.new.now _ _ cond
+        ∙ err known.offset_of-offset.ensures.value known.in_err-offset.is)
+
+  pub sequences-returns-in_err-require : needs.sequences-returns-in_err-require-goal
+  sequences-returns-in_err-require known =
+      let cond : (length known.borrow-literals.new.now == 0) ≡ false =
+        grind_qf (rw known.len.ensures.value at known.if-len-eq0.is) in
+      let first = known.require.ensures.value known.borrow-offset_of.new.now in
+      loop-fails _ known.loop-bytes.invariant (
+        ok known.next-token.ensures.value known.in_ok-token.is
+        ∙ ok known.literal_length-lit_len.ensures.value known.in_ok-lit_len.is
+        ∙ ok known.literals-taken.ensures.value known.in_ok-taken.is
+        ∙ peek_if_not known.borrow-literals.new.now _ _ cond
+        ∙ ok known.offset_of-offset.ensures.value known.in_ok-offset.is
+        ∙ err first known.in_err-require.is)
+
+  pub sequences-returns-in_err-require-2 : needs.sequences-returns-in_err-require-2-goal
+  sequences-returns-in_err-require-2 known =
+      let out1 =
+        sym (rw known.deref.ensures.value at (equal_appends known.extend_from_slice.ensures.value)) in
+      let cond : (length known.borrow-literals.new.now == 0) ≡ false =
+        grind_qf (rw known.len.ensures.value at known.if-len-eq0.is) in
+      let first = known.require.ensures.value known.borrow-offset_of.new.now in
+      let second =
+        rw (sym (ap length out1)) at (
+          rw known.len-2.ensures.value at (known.require-2.ensures.value known.borrow-offset_of.new.now)) in
+      loop-fails _ known.loop-bytes.invariant (
+        ok known.next-token.ensures.value known.in_ok-token.is
+        ∙ ok known.literal_length-lit_len.ensures.value known.in_ok-lit_len.is
+        ∙ ok known.literals-taken.ensures.value known.in_ok-taken.is
+        ∙ peek_if_not known.borrow-literals.new.now _ _ cond
+        ∙ ok known.offset_of-offset.ensures.value known.in_ok-offset.is
+        ∙ ok first known.in_ok-require.is
+        ∙ err second known.in_err-require-2.is)
+
+  pub sequences-returns-in_err-len : needs.sequences-returns-in_err-len-goal
+  sequences-returns-in_err-len known =
+      let out1 =
+        sym (rw known.deref.ensures.value at (equal_appends known.extend_from_slice.ensures.value)) in
+      let cond : (length known.borrow-literals.new.now == 0) ≡ false =
+        grind_qf (rw known.len.ensures.value at known.if-len-eq0.is) in
+      let first = known.require.ensures.value known.borrow-offset_of.new.now in
+      let second =
+        rw (sym (ap length out1)) at (
+          rw known.len-2.ensures.value at (known.require-2.ensures.value known.borrow-offset_of.new.now)) in
+      loop-fails _ known.loop-bytes.invariant (
+        ok known.next-token.ensures.value known.in_ok-token.is
+        ∙ ok known.literal_length-lit_len.ensures.value known.in_ok-lit_len.is
+        ∙ ok known.literals-taken.ensures.value known.in_ok-taken.is
+        ∙ peek_if_not known.borrow-literals.new.now _ _ cond
+        ∙ ok known.offset_of-offset.ensures.value known.in_ok-offset.is
+        ∙ ok first known.in_ok-require.is
+        ∙ ok second known.in_ok-require-2.is
+        ∙ err known.match_length-len.ensures.value known.in_err-len.is)
+
+  pub sequences-copy_back-requires : needs.sequences-copy_back-requires-goal
+  sequences-copy_back-requires known =
+      let first = known.require.ensures.value in
+      let second = rw known.len-2.ensures.value at known.require-2.ensures.value in
+      (grind_qf (held first known.in_ok-require.is), grind_qf (held second known.in_ok-require-2.is))
+
+  pub sequences-loop-bytes-preserved : needs.sequences-loop-bytes-preserved-goal
+  sequences-loop-bytes-preserved known =
+      let out1 =
+        sym (rw known.deref.ensures.value at (equal_appends known.extend_from_slice.ensures.value)) in
+      let cond : (length known.borrow-literals.new.now == 0) ≡ false =
+        grind_qf (rw known.len.ensures.value at known.if-len-eq0.is) in
+      let first = known.require.ensures.value known.borrow-offset_of.new.now in
+      let second =
+        rw (sym (ap length out1)) at (
+          rw known.len-2.ensures.value at (known.require-2.ensures.value known.borrow-offset_of.new.now)) in
+      let turned =
+        ap (λ o. copy_back known.in_ok-len.field-0 known.in_ok-offset.field-0 o) out1
+        ∙ sym known.copy_back.ensures.value in
+      (loop-turns _ known.loop-bytes.invariant (takes-next_sequence _) (
+        ok known.next-token.ensures.value known.in_ok-token.is
+        ∙ ok known.literal_length-lit_len.ensures.value known.in_ok-lit_len.is
+        ∙ ok known.literals-taken.ensures.value known.in_ok-taken.is
+        ∙ peek_if_not known.borrow-literals.new.now _ _ cond
+        ∙ ok known.offset_of-offset.ensures.value known.in_ok-offset.is
+        ∙ ok first known.in_ok-require.is
+        ∙ ok second known.in_ok-require-2.is
+        ∙ ok known.match_length-len.ensures.value known.in_ok-len.is
+        ∙ ap (λ t. some (again t, known.borrow-match_length.new.now)) turned)).0
+
+-- ---- what a block decodes to
+
+decoded : {A : Type 0} {result : Option A} {rest : List ℕ} {d : Option (A × List ℕ)}
+    → result leaving rest ≡ d
+    → result ≡ elim d [ none ↦ none | some found ↦ some found.0 ]
+unfolding ◌leaving◌
+decoded {result = none} {d = none} _ = refl
+decoded {result = none} {d = some found} call = absurd cc
+decoded {result = some x} {d = none} call = absurd cc
+decoded {result = some x} {d = some found} call =
+    ap (λ o. elim o [ none ↦ none | some p ↦ some p.0 ]) call
+
+pub decode-returns : needs.decode-returns-goal
+unfolding decode
+decode-returns known = decoded known.sequences.ensures.value

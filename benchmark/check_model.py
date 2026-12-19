@@ -54,7 +54,8 @@ def run_fuzz_check(rounds: int) -> int:
         m_ok = m is not None
         if c_ok and m_ok:
             parts = c.split(' ', 2)
-            same = parts[1] == str(len(m)) and parts[2] == bytes(m).hex()
+            hexed = parts[2] if len(parts) > 2 else ''
+            same = parts[1] == str(len(m)) and hexed == bytes(m).hex()
         else:
             same = c_ok == m_ok
         if same: agree += 1

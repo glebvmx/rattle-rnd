@@ -1,0 +1,51 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+-- Each turn of each loop takes some input.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌
+from Rattle.lz4.crate.proofs.Parsing use
+    Takes, takes-bind as bind, takes-if, takes-less, takes-loop, takes-next, takes-pure,
+    takes-require, takes-times
+from Rattle.lz4.specs.Lz4 use
+    extended, literal_length, literals, match_length, min_match, next_byte, next_sequence, offset_of
+from Rattle.lz4.specs.Parser use and_then, next, peek, pure, require, times
+from std.List use List
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+takes-peek : Takes 0 peek
+takes-peek = record { after = λ input found is. (0, omega, omega, cc) }
+
+pub takes-next_byte : (total : ℕ) → Takes 1 (next_byte total)
+unfolding next_byte
+takes-next_byte total = bind takes-next λ _. bind (takes-require _) λ _. takes-pure
+
+pub takes-literal_length : (token : ℕ) → Takes 0 (literal_length token)
+unfolding literal_length extended
+takes-literal_length token = takes-if _ (takes-loop next_byte takes-next_byte 15) takes-pure
+
+pub takes-match_length : (token : ℕ) → Takes 0 (match_length token)
+unfolding match_length extended
+takes-match_length token =
+    takes-if _ (takes-loop next_byte takes-next_byte (15 + min_match)) takes-pure
+
+pub takes-offset_of : Takes 1 offset_of
+unfolding offset_of
+takes-offset_of = bind takes-next λ _. bind takes-next λ _. takes-pure
+
+pub takes-literals : (n : ℕ) → Takes 0 (literals n)
+unfolding literals
+takes-literals n = takes-times n takes-next
+
+pub takes-next_sequence : (out : List ℕ) → Takes 1 (next_sequence out)
+unfolding next_sequence
+takes-next_sequence out = bind takes-next λ token.
+    bind (takes-literal_length token) λ lit_len.
+    bind (takes-literals lit_len) λ literals.
+    bind takes-peek λ rest.
+    takes-if _ takes-pure (
+      takes-less (bind takes-offset_of λ offset.
+        bind (takes-require _) λ _.
+        bind (takes-require _) λ _.
+        bind (takes-match_length token) λ len.
+        takes-pure))

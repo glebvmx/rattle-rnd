@@ -1,0 +1,44 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from RattleGenerated.Prelude use ThisTarget
+mod invariants {𝓁} ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌≤◌
+use Rattle.lz4.crate.given {𝓁} as given
+from Rattle.lz4.crate.proofs.Parsing use Looping
+from Rattle.lz4.specs.Lz4 use
+    copy_back as copy_back_spec, extended as extended_spec, literals as literals_spec,
+    next_byte, next_sequence, sequences as sequences_spec
+from Rattle.lz4.specs.Parser use and_then, next, pure, times
+from native.List use length
+from std.List use List, ◌++◌
+from std.Path use ◌≡◌
+
+abbrev pub extended : given.extended-given
+extended = record {
+  loop-b = λ now.
+      Looping next_byte now.total now.bytes.old.now (extended_spec now.args.n now.bytes-initial.old.now);
+}
+
+abbrev pub literals : given.literals-given
+literals = record {
+  loop-bytes = λ now.
+      literals_spec now.args.n now.bytes-initial.old.now
+      ≡ and_then (times (now.for-end - now.for-counter) next now.bytes.old.now)
+          λ more. pure (now.out ++ more);
+}
+
+abbrev pub copy_back : given.copy_back-given
+copy_back = record {
+  loop-out = λ now.
+      (now.offset ≤ length now.out.old)
+      × (copy_back_spec (now.args.len - now.for-counter) now.offset now.out.old
+          ≡ copy_back_spec now.args.len now.offset now.args.out.old);
+}
+
+abbrev pub sequences : given.sequences-given
+sequences = record {
+  loop-bytes = λ now.
+      Looping next_sequence now.out now.bytes.old.now (sequences_spec now.bytes-initial.old.now);
+}

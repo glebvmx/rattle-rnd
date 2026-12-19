@@ -10,42 +10,61 @@
 //! token, then a two-byte little-endian offset, then the match copies bytes
 //! from that far back in the output. The last sequence holds literals only.
 //!
-//! The model is `specs/Lz4.antt`. Every function that a contract names is
-//! tied to its twin there by the contract of that function.
+//! The model is specs/Lz4.antt. Every function that a contract names is tied
+//! to its twin there by the contract of that function.
+
+#![targets("x86_64-linux")]
 
 ghost { use Rattle.lz4.specs.Lz4 as twin };
-ghost { from Rattle.lz4.specs.Lz4 use ◌leaving◌ };
+ghost { use Rattle.lz4.specs.Parser as parse };
+ghost { from Rattle.lz4.specs.Parser use ◌leaving◌ };
 
 /// The minimum length of a match. The token's low nibble is added to it.
 const MIN_MATCH: usize = 4;
 
+/// It gives None unless its argument holds.
+fn require(holds: bool) -> Option<()>
+    ensures { (input : List ℕ) → result leaving input ≡ parse.require holds input }
+{
+    if holds { Some(()) } else { None }
+}
+
+/// It takes the first byte of its input.
+fn next(bytes: &mut &[u8]) -> Option<u8>
+    ensures { result leaving bytes.new.now ≡ parse.next bytes.old.now }
+{
+    let [byte, rest @ ..] = *bytes else {
+        return None;
+    };
+    *bytes = rest;
+    Some(*byte)
+}
+
 /// The token's high nibble: how many literals follow, before any extension.
 fn literal_field(token: u8) -> usize
-    ensures { result ≡ twin.literal_field token.now }
+    ensures { result ≡ twin.literal_field token }
 {
-    (token >> 4) as usize
+    (token / 16) as usize
 }
 
 /// The token's low nibble: the match length, before the minimum and any extension.
 fn match_field(token: u8) -> usize
-    ensures { result ≡ twin.match_field token.now }
+    ensures { result ≡ twin.match_field token }
 {
-    (token & 15) as usize
+    (token % 16) as usize
 }
 
-/// A length that the token names, extended by bytes that each add 255 while
-/// they are 255, and then the last one adds its own value.
+/// A length that the token's nibble is extended to: each byte adds its own
+/// value, and a byte of 255 means that another follows.
 fn extended(n: usize, bytes: &mut &[u8]) -> Option<usize>
     ensures { result leaving bytes.new.now ≡ twin.extended n bytes.old.now }
 {
     let mut total = n;
     loop {
-        let [b, rest @ ..] = *bytes else {
-            return None;
-        };
-        *bytes = rest;
-        total += *b as usize;
-        if *b != 255 {
+        let b = next(bytes)?;
+        require(total <= usize::MAX - b as usize)?;
+        total += b as usize;
+        if b != 255 {
             return Some(total);
         }
     }
@@ -54,7 +73,7 @@ fn extended(n: usize, bytes: &mut &[u8]) -> Option<usize>
 /// The literal length of a sequence: the token's high nibble, extended by the
 /// bytes that follow it when the nibble is 15.
 fn literal_length(token: u8, bytes: &mut &[u8]) -> Option<usize>
-    ensures { result leaving bytes.new.now ≡ twin.literal_length token.now bytes.old.now }
+    ensures { result leaving bytes.new.now ≡ twin.literal_length token bytes.old.now }
 {
     let field = literal_field(token);
     if field == 15 {
@@ -67,7 +86,7 @@ fn literal_length(token: u8, bytes: &mut &[u8]) -> Option<usize>
 /// The match length of a sequence: the token's low nibble plus the minimum,
 /// extended by the bytes that follow it when the nibble is 15.
 fn match_length(token: u8, bytes: &mut &[u8]) -> Option<usize>
-    ensures { result leaving bytes.new.now ≡ twin.match_length token.now bytes.old.now }
+    ensures { result leaving bytes.new.now ≡ twin.match_length token bytes.old.now }
 {
     let field = match_field(token);
     if field == 15 {
@@ -81,53 +100,50 @@ fn match_length(token: u8, bytes: &mut &[u8]) -> Option<usize>
 fn offset_of(bytes: &mut &[u8]) -> Option<usize>
     ensures { result leaving bytes.new.now ≡ twin.offset_of bytes.old.now }
 {
-    let [low, high, rest @ ..] = *bytes else {
-        return None;
-    };
-    *bytes = rest;
-    Some(*low as usize + 256 * *high as usize)
+    let low = next(bytes)?;
+    let high = next(bytes)?;
+    Some(low as usize + 256 * high as usize)
 }
 
-/// The bytes of a match, copied from `out` `offset` back.
-///
-/// A copy may overlap itself: a byte that is copied is copied again by the
-/// bytes after it, so the match repeats the output it reads.
-fn copy_match(offset: usize, n: usize, out: &mut Vec<u8>)
-    requires { 1 ≤ offset × offset ≤ length out.old }
-    ensures { out.new ≡ twin.match_bytes offset n out.old }
+/// The first n bytes of the input.
+fn literals(n: usize, bytes: &mut &[u8]) -> Option<Vec<u8>>
+    ensures { result leaving bytes.new.now ≡ twin.literals n bytes.old.now }
 {
+    let mut out = Vec::new();
     for _ in 0..n {
-        let byte = out[out.len() - offset];
-        out.push(byte);
+        out.push(next(bytes)?);
+    }
+    Some(out)
+}
+
+/// One byte at a time, so that a match may reach into itself
+fn copy_back(len: usize, offset: usize, out: &mut Vec<u8>)
+    requires { 1 ≤ offset × offset ≤ length out.old }
+    ensures { out.new ≡ twin.copy_back len offset out.old }
+{
+    for _ in 0..len {
+        out.push(out[out.len() - offset]);
     }
 }
 
-/// The sequences of a block. `out` is the output so far.
-fn sequences(bytes: &mut &[u8], mut out: Vec<u8>) -> Option<Vec<u8>>
-    ensures { result leaving bytes.new.now ≡ twin.sequences bytes.old.now out }
+/// The sequences of a block.
+fn sequences(bytes: &mut &[u8]) -> Option<Vec<u8>>
+    ensures { result leaving bytes.new.now ≡ twin.sequences bytes.old.now }
 {
+    let mut out = Vec::new();
     loop {
-        let [token, rest @ ..] = *bytes else {
-            return None;
-        };
-        *bytes = rest;
-        let lit_len = literal_length(*token, bytes)?;
-        if bytes.len() < lit_len {
-            return None;
-        }
-        for i in 0..lit_len {
-            out.push(bytes[i]);
-        }
-        *bytes = &bytes[lit_len..];
-        if bytes.is_empty() {
+        let token = next(bytes)?;
+        let lit_len = literal_length(token, bytes)?;
+        let taken = literals(lit_len, bytes)?;
+        out.extend_from_slice(&taken);
+        if bytes.len() == 0 {
             return Some(out);
         }
         let offset = offset_of(bytes)?;
-        if offset == 0 || offset > out.len() {
-            return None;
-        }
-        let match_len = match_length(*token, bytes)?;
-        copy_match(offset, match_len, &mut out);
+        require(offset >= 1)?;
+        require(offset <= out.len())?;
+        let len = match_length(token, bytes)?;
+        copy_back(len, offset, &mut out);
     }
 }
 
@@ -136,5 +152,5 @@ pub fn decode(block: &[u8]) -> Option<Vec<u8>>
     ensures { result ≡ twin.decode block.now }
 {
     let mut bytes = block;
-    sequences(&mut bytes, Vec::new())
+    sequences(&mut bytes)
 }

@@ -1,107 +1,170 @@
 """The model of specs/Lz4.antt, transcribed one-to-one, to test against liblz4."""
 
-def take(n, xs):
-    if n == 0:
-        return ([], xs)
-    if not xs:
-        return ([], [])
-    taken, left = take(n - 1, xs[1:])
-    return ([xs[0]] + taken, left)
+MIN_MATCH = 4
+MAX_LENGTH = 0xFFFFFFFFFFFFFFFF
 
-def first(xs):
-    if not xs:
+
+# ---- specs/Parser.antt
+
+def and_then(d, k):
+    if d is None:
         return None
-    return (xs[0], xs[1:])
+    found, rest = d
+    return k(found, rest)
 
-def take_bytes(n, input):
-    if n == 0:
-        return ([], input)
+
+def pure(x):
+    return lambda input: (x, input)
+
+
+def fail(input):
+    return None
+
+
+def next(input):
     if not input:
         return None
-    sub = take_bytes(n - 1, input[1:])
-    if sub is None:
-        return None
-    taken, left = sub
-    return ([input[0]] + taken, left)
+    return (input[0], input[1:])
 
-def extended(n, input):
-    if not input:
-        return None
-    b, bs = input[0], input[1:]
-    if b == 255:
-        sub = extended(n, bs)
-        if sub is None:
+
+def peek(input):
+    return (input, input)
+
+
+def require(holds):
+    return pure(()) if holds else fail
+
+
+def times(n, p):
+    if n == 0:
+        return pure([])
+    def go(input):
+        x = p(input)
+        if x is None:
             return None
-        total, left = sub
-        return (255 + total, left)
-    else:
-        return (n + b, bs)
+        first, rest = x
+        xs = times(n - 1, p)(rest)
+        if xs is None:
+            return None
+        return ([first] + xs[0], xs[1])
+    return go
+
+
+def at_most(step, turns, turn, input):
+    kind, state = turn
+    if kind == 'done':
+        return (state, input)
+    if turns == 0:
+        return None
+    d = step(state)(input)
+    if d is None:
+        return None
+    next_turn, rest = d
+    return at_most(step, turns - 1, next_turn, rest)
+
+
+def loop(step, state):
+    return lambda input: at_most(step, len(input) + 1, ('again', state), input)
+
+
+# ---- specs/Lz4.antt
 
 def literal_field(token): return token // 16
 def match_field(token): return token % 16
-MIN_MATCH = 4
 
-def literal_length(token, input):
+
+def get_or(xs, i, default):
+    return xs[i] if i < len(xs) else default
+
+
+def copy_back(n, offset, out):
+    for _ in range(n):
+        out = out + [get_or(out, len(out) - offset, 0)]
+    return out
+
+
+def next_byte(total):
+    def go(input):
+        d = next(input)
+        if d is None:
+            return None
+        b, rest = d
+        if not (total + b <= MAX_LENGTH):
+            return None
+        if b == 255:
+            return (('again', total + 255), rest)
+        return (('done', total + b), rest)
+    return go
+
+
+def extended(n):
+    return loop(next_byte, n)
+
+
+def literal_length(token):
     field = literal_field(token)
-    return extended(15, input) if field == 15 else (field, input)
+    return extended(15) if field == 15 else pure(field)
 
-def match_length(token, input):
+
+def match_length(token):
     field = match_field(token)
-    return extended(15 + MIN_MATCH, input) if field == 15 else (field + MIN_MATCH, input)
+    return extended(15 + MIN_MATCH) if field == 15 else pure(field + MIN_MATCH)
+
 
 def offset_of(input):
-    if len(input) < 2:
+    low = next(input)
+    if low is None:
         return None
-    low, high = input[0], input[1]
-    return (low + 256 * high, input[2:])
-
-def suffix(n, out):
-    taken, left = take(len(out) - n, out)
-    return left
-
-def copies(n, xs):
-    if n == 0: return []
-    return xs + copies(n - 1, xs)
-
-def repeat(n, xs):
-    if len(xs) == 0:
-        return []
-    taken, left = take(n, copies(n // len(xs) + 1, xs))
-    return taken
-
-def match_bytes(offset, n, out):
-    return repeat(n, suffix(offset, out))
-
-def sequences_steps(steps, input, out):
-    if steps == 0:
+    high = next(low[1])
+    if high is None:
         return None
-    p = first(input)
-    if p is None:
-        return None
-    token, rest1 = p
-    q = literal_length(token, rest1)
-    if q is None: return None
-    lit_len, rest2 = q
-    r = take_bytes(lit_len, rest2)
-    if r is None: return None
-    lits, rest3 = r
-    out1 = out + lits
-    if rest3 == []:
-        return (out1, [])
-    s = offset_of(rest3)
-    if s is None: return None
-    offset, rest4 = s
-    if offset == 0: return None
-    if len(out1) < offset: return None
-    t = match_length(token, rest4)
-    if t is None: return None
-    match_len, rest5 = t
-    return sequences_steps(steps - 1, rest5, out1 + match_bytes(offset, match_len, out1))
+    return (low[0] + 256 * high[0], high[1])
 
-def sequences(input, out):
-    return sequences_steps(len(input) + 1, input, out)
+
+def literals(n):
+    return times(n, next)
+
+
+def next_sequence(out):
+    def go(input):
+        d = next(input)
+        if d is None:
+            return None
+        token, rest = d
+        q = literal_length(token)(rest)
+        if q is None:
+            return None
+        lit_len, rest = q
+        r = literals(lit_len)(rest)
+        if r is None:
+            return None
+        lits, rest = r
+        out1 = out + lits
+        seen = peek(rest)[0]
+        if len(seen) == 0:
+            return (('done', out1), rest)
+        s = offset_of(rest)
+        if s is None:
+            return None
+        offset, rest = s
+        if not (1 <= offset):
+            return None
+        if not (offset <= len(out1)):
+            return None
+        t = match_length(token)(rest)
+        if t is None:
+            return None
+        length, rest = t
+        return (('again', copy_back(length, offset, out1)), rest)
+    return go
+
+
+def sequences(input):
+    return loop(next_sequence, [])(input)
+
 
 def decode(input):
-    r = sequences(input, [])
-    if r is None: return None
-    return r[0]
+    found = sequences(input)
+    if found is None:
+        return None
+    return found[0]

@@ -10,3 +10,4 @@ vendor/
 model-check/
 benchmark/lz4_safe_check
 dist/
+__pycache__/

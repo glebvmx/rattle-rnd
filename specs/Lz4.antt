@@ -8,24 +8,27 @@
 -- length may be extended by further bytes: each byte adds 255 while it is 255,
 -- and then the last one adds its own value. The literals follow the token, then
 -- a two-byte little-endian offset, then the match copies bytes from that far
--- back in the output.
+-- back in the output. The last sequence holds literals only.
 --
--- The model is a function from the bytes of a block to the bytes it decodes to.
--- It returns `none` for a block that is malformed: a token that runs out of
--- bytes, an offset of zero, or an offset that reaches before the start of the
--- output.
+-- The model gives none for a block that is malformed: a token that runs out of
+-- bytes, an offset of zero, an offset that reaches before the start of the
+-- output, or a length that no usize can hold.
 
 from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌/◌, ◌+◌, ◌*◌, ◌-◌
-from native.Bool use eqb, leb
-from native.List use length
-from std.Bool use cond, not
-from std.List use List, [], ◌∷◌, ◌++◌
+from Rattle.lz4.specs.Parser use
+    Parser, Turn, again, done, loop, next, peek, pure, require, times, if◌then◌else◌,
+    ◌==◌, ◌≤?◌, ◌>>=◌, ◌>>◌
+from native.List use get_or, length
+from std.List use List, [], ◌++◌, ◌∷◌
 from std.Option use Option, none, some
-
 
 -- The minimum length of a match. The token's low nibble is added to it.
 abbrev pub min_match : ℕ
 min_match = 4
+
+-- The longest length that a usize holds.
+abbrev pub max_length : ℕ
+max_length = 0xFFFFFFFFFFFFFFFF
 
 -- The token's high nibble: how many literals follow, before any extension.
 abbrev pub literal_field : ℕ → ℕ
@@ -35,107 +38,68 @@ literal_field token = token / 16
 abbrev pub match_field : ℕ → ℕ
 match_field token = token % 16
 
--- What a function in `src/` returned, and the input it left.
-infix 60 ◌leaving◌
-unfoldable pub ◌leaving◌ : {A : Type 0} → Option A → List ℕ → Option (A × List ℕ)
-none leaving rest = none
-some x leaving rest = some (x, rest)
+-- n bytes, one at a time, each from offset back, so that a match may reach into itself
+unfoldable pub copy_back : (n offset : ℕ) → List ℕ → List ℕ
+copy_back zero offset out = out
+copy_back (suc n) offset out = copy_back n offset (out ++ [ get_or out (length out - offset) 0 ])
 
--- The first `n` bytes of `xs`, and the rest of them.
-unfoldable pub split : ℕ → List ℕ → List ℕ × List ℕ
-split zero xs = ([], xs)
-split (suc n) [] = ([], [])
-split (suc n) (x ∷ xs) = let (taken, left) = split n xs in (x ∷ taken, left)
+-- One byte of a length that the token extends. A byte of 255 means that another
+-- follows; any other byte ends the length.
+unfoldable pub next_byte : ℕ → Parser (Turn ℕ)
+next_byte total = do
+  b ← next
+  require (total + b ≤? max_length)
+  pure (if b == 255 then again (total + 255) else done (total + b))
 
--- The first byte of `input`, and the rest of it.
-unfoldable pub first : List ℕ → Option (ℕ × List ℕ)
-first [] = none
-first (b ∷ bs) = some (b, bs)
-
--- The first `n` bytes of `input`, and the rest of it, if there are that many.
-unfoldable pub take_bytes : ℕ → List ℕ → Option (List ℕ × List ℕ)
-take_bytes zero input = some ([], input)
-take_bytes (suc n) [] = none
-take_bytes (suc n) (b ∷ bs) =
-    elim (take_bytes n bs) [ none ↦ none | some p ↦ some (b ∷ p.0, p.1) ]
-
--- A length that the token extends, and the bytes that are left.
---
--- `n` is what the token's nibble says. Each extension byte adds its own value,
--- and a byte of 255 means that another byte follows. A nibble of 15 means that
--- an extension follows, so there must be at least one byte for it.
-unfoldable pub extended : ℕ → List ℕ → Option (ℕ × List ℕ)
-extended n [] = none
-extended n (b ∷ bs) =
-    cond (eqb b 255)
-        (elim (extended n bs) [ none ↦ none | some p ↦ some (255 + p.0, p.1) ])
-        (some (n + b, bs))
+-- A length that the token's nibble n is extended to.
+abbrev pub extended : ℕ → Parser ℕ
+extended n = loop next_byte n
 
 -- The literal length of a sequence: the token's high nibble, extended by the
 -- bytes that follow it when the nibble is 15.
-unfoldable pub literal_length : ℕ → List ℕ → Option (ℕ × List ℕ)
-literal_length token input =
+unfoldable pub literal_length : ℕ → Parser ℕ
+literal_length token =
     let field = literal_field token in
-    cond (eqb field 15) (extended 15 input) (some (field, input))
+    if field == 15 then extended 15 else pure field
 
 -- The match length of a sequence: the token's low nibble plus the minimum,
 -- extended by the bytes that follow it when the nibble is 15.
-unfoldable pub match_length : ℕ → List ℕ → Option (ℕ × List ℕ)
-match_length token input =
+unfoldable pub match_length : ℕ → Parser ℕ
+match_length token =
     let field = match_field token in
-    cond (eqb field 15) (extended (15 + min_match) input) (some (field + min_match, input))
+    if field == 15 then extended (15 + min_match) else pure (field + min_match)
 
 -- The offset of a match: two bytes, the low one first.
-unfoldable pub offset_of : List ℕ → Option (ℕ × List ℕ)
-offset_of [] = none
-offset_of (b ∷ []) = none
-offset_of (low ∷ high ∷ rest) = some (low + 256 * high, rest)
+unfoldable pub offset_of : Parser ℕ
+offset_of = do
+  low ← next
+  high ← next
+  pure (low + 256 * high)
 
--- The last `n` bytes of `out`.
-unfoldable pub suffix : ℕ → List ℕ → List ℕ
-suffix n out = let (taken, left) = split (length out - n) out in left
+-- The first n bytes.
+abbrev pub literals : ℕ → Parser (List ℕ)
+literals n = times n next
 
--- `xs` repeated enough times to fill `n` bytes.
-unfoldable pub copies : ℕ → List ℕ → List ℕ
-copies zero xs = []
-copies (suc n) xs = xs ++ copies n xs
+-- One sequence: a token, its literals, and then either the end of the block or
+-- a match.
+unfoldable pub next_sequence : List ℕ → Parser (Turn (List ℕ))
+next_sequence out = do
+  token ← next
+  lit_len ← literal_length token
+  literals ← literals lit_len
+  let out1 = out ++ literals
+  rest ← peek
+  if length rest == 0 then pure (done out1) else do
+    offset ← offset_of
+    require (1 ≤? offset)
+    require (offset ≤? length out1)
+    len ← match_length token
+    pure (again (copy_back len offset out1))
 
-unfoldable pub repeat : ℕ → List ℕ → List ℕ
-repeat n xs = let (taken, left) = split n (copies (n / length xs + 1) xs) in taken
-
--- The bytes of a match, copied from `out` `offset` back.
---
--- A copy may overlap itself: a byte that is copied is copied again by the bytes
--- after it, so the match repeats the output it reads.
-abbrev pub match_bytes : ℕ → ℕ → List ℕ → List ℕ
-match_bytes offset n out = repeat n (suffix offset out)
-
--- The sequences of a block. `out` is the output so far.
---
--- Gives what the block decodes to, and what is left of its bytes (which is
--- nothing for a well-formed block). The number of steps bounds the sequences,
--- so that the recursion ends even when the block is malformed.
-unfoldable pub sequences_steps : ℕ → List ℕ → List ℕ → Option (List ℕ × List ℕ)
-sequences_steps zero input out = none
-sequences_steps (suc steps) input out =
-    elim (first input) [ none ↦ none | some p ↦
-        elim (literal_length p.0 p.1) [ none ↦ none | some q ↦
-            elim (take_bytes q.0 q.1) [ none ↦ none | some r ↦
-                let out1 = out ++ r.0 in
-                elim r.1 [
-                    [] ↦ some (out1, [])
-                | _ ↦
-                    elim (offset_of r.1) [ none ↦ none | some s ↦
-                        cond (eqb s.0 0) none
-                            (cond (not (leb s.0 (length out1))) none
-                                (elim (match_length p.0 s.1) [ none ↦ none | some t ↦
-                                    sequences_steps steps t.1 (out1 ++ match_bytes s.0 t.0 out1) ])) ]
-                ] ] ] ]
-
--- The sequences of a block, with the steps that bound them.
-unfoldable pub sequences : List ℕ → List ℕ → Option (List ℕ × List ℕ)
-sequences input out = sequences_steps (length input + 1) input out
+-- The sequences of a block.
+abbrev pub sequences : Parser (List ℕ)
+sequences = loop next_sequence []
 
 -- What a block decodes to.
 unfoldable pub decode : List ℕ → Option (List ℕ)
-decode input = elim (sequences input []) [ none ↦ none | some p ↦ some p.0 ]
+decode input = elim (sequences input) [ none ↦ none | some found ↦ some found.0 ]
