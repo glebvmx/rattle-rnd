@@ -93,7 +93,7 @@ offset_of (low ∷ high ∷ rest) = some (low + 256 * high, rest)
 
 -- The last `n` bytes of `out`.
 unfoldable pub suffix : ℕ → List ℕ → List ℕ
-suffix n out = let (taken, left) = split (length out - n) out in taken
+suffix n out = let (taken, left) = split (length out - n) out in left
 
 -- `xs` repeated enough times to fill `n` bytes.
 unfoldable pub copies : ℕ → List ℕ → List ℕ

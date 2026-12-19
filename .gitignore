@@ -8,3 +8,4 @@ benchmark/lz4_ref.o
 corpus/
 vendor/
 model-check/
+benchmark/lz4_safe_check
