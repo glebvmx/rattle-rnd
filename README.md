@@ -141,3 +141,12 @@ python3 benchmark/check_model.py 200    # 200 and 1000
 
 It exits with a non-zero status if a check fails.
 
+## CI
+
+Each push to `main` and each pull request runs `.github/workflows/ci.yml` on a
+standard GitHub runner, which has 4 cores and 16 GiB of memory. It installs the
+compiler from the release, fetches the Rattle sources, runs `bazel build //...`
+and then checks the model against `liblz4`.
+
+The compiler's own bootstrap is not run there: it takes four to six hours on 12
+cores with 32 GiB of memory.
