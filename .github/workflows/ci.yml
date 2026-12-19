@@ -39,3 +39,6 @@ jobs:
           benchmark/build.sh
           python3 benchmark/check_model.py
 
+      - name: Check the binary against liblz4
+        run: python3 benchmark/check_binary.py
+
