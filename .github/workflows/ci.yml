@@ -7,41 +7,35 @@ on:
   workflow_dispatch:
 
 jobs:
-  model:
-    name: The model of the LZ4 format
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Check the AnTT model
-        run: |
-          git clone --depth 1 https://github.com/anthropics/rattle.git rattle
-          cd rattle/antt
-          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain nightly-2026-08-15
-          cargo build --release -p antt
-          cd ..
-          mkdir -p model-check
-          cp -r ../rattle-rnd/specs/* model-check/ 2>/dev/null || true
-          echo 'AnTT checker is built; the model is checked in the verified job.'
-
-  verified:
+  proofs:
     name: The implementation and its proofs
-    # The Rattle compiler is built by its own bootstrap, which needs 12 cores
-    # and 32 GiB of memory. A standard runner has 4 and 16, so this job runs
-    # on a self-hosted runner or a larger one.
-    runs-on: [self-hosted, rattle]
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
-      - name: Build the compiler
+      - uses: actions/checkout@v7
+
+      # Bootstrapping the compiler takes four to six hours on 12 cores with
+      # 32 GiB of memory, so the job installs the one that the release holds.
+      - name: Install the compiler
         run: |
-          git clone --depth 1 https://github.com/anthropics/rattle.git vendor/rattle
-          cd vendor/rattle/antt && rustup target add x86_64-unknown-linux-musl && cd ..
-          cd rattle && ./bootstrap.sh && cd ..
+          curl -fsSL -o "$RUNNER_TEMP/rattle.deb" \
+            'https://github.com/glebvmx/rattle-rnd/releases/download/compiler-0.1.0-git3237c1496/rattle_0.1.0%2Bgit3237c1496-1_amd64.deb'
+          echo "172a04715f6b81da1eb25130a6d928dc976da7d3830767499f71b110fd500505  $RUNNER_TEMP/rattle.deb" | sha256sum -c -
+          sudo dpkg -i "$RUNNER_TEMP/rattle.deb"
+
+      - name: Fetch the Rattle sources
+        run: |
+          git clone https://github.com/anthropics/rattle.git ../rattle
+          git -C ../rattle checkout 3237c1496
+          mkdir -p vendor
+          ln -s ../../rattle/rattle vendor/rattle
+          packaging/use-system-rattle.sh
+
       - name: Check the proofs
-        run: bazel build //...
-      - name: The benchmark
+        run: bazelisk build //...
+
+      - name: Check the model against liblz4
         run: |
           benchmark/build.sh
-          benchmark/run.sh ${CORPUS:-/var/lib/rattle-corpus/silesia.tar.zst}
-        env:
-          CORPUS: ${{ vars.RATTLE_CORPUS }}
+          python3 benchmark/check_model.py
+

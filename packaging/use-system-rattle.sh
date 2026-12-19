@@ -1,7 +1,7 @@
 #!/bin/bash
 # Puts the installed rattle compiler where the vendored Rattle checkout
 # expects the one its bootstrap builds, so Bazel uses the .deb instead of a
-# six hour rebuild.
+# rebuild that takes hours.
 #
 #   packaging/use-system-rattle.sh [VENDOR-DIR]
 set -euo pipefail
@@ -13,6 +13,7 @@ if [ ! -x "$rattle" ]; then
     echo "error: no compiler at $rattle; install the rattle .deb first" >&2
     exit 1
 fi
+mkdir -p "$(dirname "$vendor")"
 if [ ! -d "$vendor" ]; then
     echo "error: no Rattle checkout at $vendor" >&2
     exit 1
