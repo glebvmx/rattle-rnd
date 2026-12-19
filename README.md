@@ -145,8 +145,8 @@ It exits with a non-zero status if a check fails.
 
 Each push to `main` and each pull request runs `.github/workflows/ci.yml` on a
 standard GitHub runner, which has 4 cores and 16 GiB of memory. It installs the
-compiler from the release, fetches the Rattle sources, runs `bazel build //...`
-and then checks the model against `liblz4`.
+compiler from the release, fetches the Rattle sources, runs
+`bazelisk build //...` and then checks the model against `liblz4`.
 
 The compiler's own bootstrap is not run there: it takes four to six hours on 12
 cores with 32 GiB of memory.
