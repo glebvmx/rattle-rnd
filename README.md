@@ -15,11 +15,12 @@ that format, and fast enough to be worth using.
 | `src/lib.rt` | The implementation, in Rattle, with contracts that tie it to the model. |
 | `proofs/` | The proofs that the implementation agrees with the model. |
 | `benchmark/` | The speed harness, against upstream `liblz4`. |
+| `packaging/` | Packs a built compiler into a Debian package, and puts an installed one where Bazel expects it. |
 
 ## The format
 
 An LZ4 block is a series of sequences. Each starts with a token byte: its high
-nibble is a literal length and its low nibble is a match length. A nibble of 15
+nibble is a literal length and its low nibble a match length. A nibble of 15
 means that the length continues in further bytes, each adding 255 while it is
 255. The literals follow the token, then a two-byte little-endian offset, then
 the match copies bytes from that far back in the output. The last sequence of a
@@ -43,6 +44,30 @@ checkout:
 ```sh
 bazel build //...          # the implementation and its proofs
 bazel run //:program.dev  # check the proofs while working
+```
+
+### The compiler from a .deb
+
+Bootstrapping the compiler takes hours, so pack it once and install it
+anywhere:
+
+```sh
+packaging/debian/build-deb.sh ../rattle/rattle/build/rattle
+sudo dpkg -i dist/rattle_0.1.0+git3237c1496-1_amd64.deb
+```
+
+The package installs `/usr/bin/rattle`, its license and its notices under
+`/usr/share/doc/rattle`. It is a static x86-64 executable and needs a CPU
+with AVX2.
+
+With the package installed, a fresh machine needs only the Rattle sources and
+the compiler from the package:
+
+```sh
+git clone https://github.com/anthropics/rattle.git ../rattle
+ln -s ../rattle/rattle vendor/rattle
+packaging/use-system-rattle.sh
+bazel build //...
 ```
 
 ## The benchmark
