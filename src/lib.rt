@@ -234,7 +234,8 @@ fn make_room(out: &mut Vec<u8>, end: usize, run: usize) -> bool
         return false;
     };
     if out.len() - end < run + SLACK {
-        out.resize(want.max(out.len().saturating_mul(2)), 0);
+        let doubled = out.len().saturating_mul(2).min(out.capacity());
+        out.resize(want.max(doubled), 0);
     }
     true
 }
@@ -283,11 +284,11 @@ fn copy_match(out: &mut Vec<u8>, end: usize, len: usize, offset: usize) -> usize
     }
 }
 
-/// The sequences of a block.
-fn sequences(bytes: &mut &[u8]) -> Option<Vec<u8>>
+/// The sequences of a block, in a window that holds `capacity` bytes before it has to grow.
+fn sequences(bytes: &mut &[u8], capacity: usize) -> Option<Vec<u8>>
     ensures { result leaving bytes.new.now ≡ twin.sequences bytes.old.now }
 {
-    let mut out = Vec::with_capacity(bytes.len().saturating_mul(4).saturating_add(SLACK));
+    let mut out = Vec::with_capacity(capacity);
     let mut end = 0;
     let mut input: &[u8] = *bytes;
     loop {
@@ -315,6 +316,14 @@ fn sequences(bytes: &mut &[u8]) -> Option<Vec<u8>>
 pub fn decode(block: &[u8]) -> Option<Vec<u8>>
     ensures { result ≡ twin.decode block.now }
 {
+    decode_with_capacity(block, block.len().saturating_mul(4).saturating_add(SLACK))
+}
+
+/// What a block decodes to, in a window that holds `capacity` bytes before it has to grow.
+/// It decodes what `decode` decodes: `capacity` only saves the window from growing.
+pub fn decode_with_capacity(block: &[u8], capacity: usize) -> Option<Vec<u8>>
+    ensures { result ≡ twin.decode block.now }
+{
     let mut bytes = block;
-    sequences(&mut bytes)
+    sequences(&mut bytes, capacity.saturating_add(2 * SLACK))
 }

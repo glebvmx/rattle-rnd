@@ -449,7 +449,7 @@ mod _ where
   pub sequences-returns-in_err-require : needs.sequences-returns-in_err-require-goal
   sequences-returns-in_err-require known =
       let short : length known.borrow-literal_length.new.now < known.in_ok-lit_len.field-0 =
-        grind_qf (fails known.require.ensures.value known.in_err-require.is, known.len-2.ensures.value) in
+        grind_qf (fails known.require.ensures.value known.in_err-require.is, known.len.ensures.value) in
       loop-fails _ known.loop-input.invariant.0 (
         ok known.next-token.ensures.value known.in_ok-token.is
         ∙ ok known.literal_length-lit_len.ensures.value known.in_ok-lit_len.is
@@ -457,21 +457,21 @@ mod _ where
 
   pub sequences-split_at-taken-requires : needs.sequences-split_at-taken-requires-goal
   sequences-split_at-taken-requires known =
-      grind_qf (held known.require.ensures.value known.in_ok-require.is, known.len-2.ensures.value)
+      grind_qf (held known.require.ensures.value known.in_ok-require.is, known.len.ensures.value)
 
   pub sequences-put_literals-end-requires : needs.sequences-put_literals-end-requires-goal
   sequences-put_literals-end-requires known =
       (known.loop-input.invariant.1,
        known.split_at-taken.ensures.front,
-       grind_qf (held known.require.ensures.value known.in_ok-require.is, known.len-2.ensures.value))
+       grind_qf (held known.require.ensures.value known.in_ok-require.is, known.len.ensures.value))
 
   pub sequences-returns-then-len-eq0 : needs.sequences-returns-then-len-eq0-goal
   sequences-returns-then-len-eq0 known =
       let input = known.borrow-literal_length.new.now in
       let fits : known.in_ok-lit_len.field-0 ≤ length input =
-        grind_qf (held known.require.ensures.value known.in_ok-require.is, known.len-2.ensures.value) in
+        grind_qf (held known.require.ensures.value known.in_ok-require.is, known.len.ensures.value) in
       let cond : (length known.split_at-taken.result.1.now == 0) ≡ true =
-        grind_qf (rw known.len-3.ensures.value at known.if-len-eq0.is) in
+        grind_qf (rw known.len-2.ensures.value at known.if-len-eq0.is) in
       rw (known.end-bytes, known.truncate.ensures.keeps) (
         loop-ends _ known.loop-input.invariant.0 (
           ok known.next-token.ensures.value known.in_ok-token.is
@@ -486,9 +486,9 @@ mod _ where
   sequences-returns-in_err-offset known =
       let input = known.borrow-literal_length.new.now in
       let fits : known.in_ok-lit_len.field-0 ≤ length input =
-        grind_qf (held known.require.ensures.value known.in_ok-require.is, known.len-2.ensures.value) in
+        grind_qf (held known.require.ensures.value known.in_ok-require.is, known.len.ensures.value) in
       let cond : (length known.split_at-taken.result.1.now == 0) ≡ false =
-        grind_qf (rw known.len-3.ensures.value at known.if-len-eq0.is) in
+        grind_qf (rw known.len-2.ensures.value at known.if-len-eq0.is) in
       loop-fails _ known.loop-input.invariant.0 (
           ok known.next-token.ensures.value known.in_ok-token.is
           ∙ ok known.literal_length-lit_len.ensures.value known.in_ok-lit_len.is
@@ -501,9 +501,9 @@ mod _ where
   sequences-returns-in_err-require-2 known =
       let input = known.borrow-literal_length.new.now in
       let fits : known.in_ok-lit_len.field-0 ≤ length input =
-        grind_qf (held known.require.ensures.value known.in_ok-require.is, known.len-2.ensures.value) in
+        grind_qf (held known.require.ensures.value known.in_ok-require.is, known.len.ensures.value) in
       let cond : (length known.split_at-taken.result.1.now == 0) ≡ false =
-        grind_qf (rw known.len-3.ensures.value at known.if-len-eq0.is) in
+        grind_qf (rw known.len-2.ensures.value at known.if-len-eq0.is) in
       loop-fails _ known.loop-input.invariant.0 (
           ok known.next-token.ensures.value known.in_ok-token.is
           ∙ ok known.literal_length-lit_len.ensures.value known.in_ok-lit_len.is
@@ -517,9 +517,9 @@ mod _ where
   sequences-returns-in_err-require-3 known =
       let input = known.borrow-literal_length.new.now in
       let fits : known.in_ok-lit_len.field-0 ≤ length input =
-        grind_qf (held known.require.ensures.value known.in_ok-require.is, known.len-2.ensures.value) in
+        grind_qf (held known.require.ensures.value known.in_ok-require.is, known.len.ensures.value) in
       let cond : (length known.split_at-taken.result.1.now == 0) ≡ false =
-        grind_qf (rw known.len-3.ensures.value at known.if-len-eq0.is) in
+        grind_qf (rw known.len-2.ensures.value at known.if-len-eq0.is) in
       let out1 = take known.loop-input.end known.loop-input.out ++ take known.in_ok-lit_len.field-0 input in
       let out1_len : known.put_literals-end.result ≡ length out1 =
         sym (length-take-le known.put_literals-end.result known.borrow-put_literals.new
@@ -539,9 +539,9 @@ mod _ where
   sequences-returns-in_err-len known =
       let input = known.borrow-literal_length.new.now in
       let fits : known.in_ok-lit_len.field-0 ≤ length input =
-        grind_qf (held known.require.ensures.value known.in_ok-require.is, known.len-2.ensures.value) in
+        grind_qf (held known.require.ensures.value known.in_ok-require.is, known.len.ensures.value) in
       let cond : (length known.split_at-taken.result.1.now == 0) ≡ false =
-        grind_qf (rw known.len-3.ensures.value at known.if-len-eq0.is) in
+        grind_qf (rw known.len-2.ensures.value at known.if-len-eq0.is) in
       let out1 = take known.loop-input.end known.loop-input.out ++ take known.in_ok-lit_len.field-0 input in
       let out1_len : known.put_literals-end.result ≡ length out1 =
         sym (length-take-le known.put_literals-end.result known.borrow-put_literals.new
@@ -568,9 +568,9 @@ mod _ where
   sequences-loop-input-preserved known =
       let input = known.borrow-literal_length.new.now in
       let fits : known.in_ok-lit_len.field-0 ≤ length input =
-        grind_qf (held known.require.ensures.value known.in_ok-require.is, known.len-2.ensures.value) in
+        grind_qf (held known.require.ensures.value known.in_ok-require.is, known.len.ensures.value) in
       let cond : (length known.split_at-taken.result.1.now == 0) ≡ false =
-        grind_qf (rw known.len-3.ensures.value at known.if-len-eq0.is) in
+        grind_qf (rw known.len-2.ensures.value at known.if-len-eq0.is) in
       let out1 = take known.loop-input.end known.loop-input.out ++ take known.in_ok-lit_len.field-0 input in
       let out1_len : known.put_literals-end.result ≡ length out1 =
         sym (length-take-le known.put_literals-end.result known.borrow-put_literals.new
@@ -610,4 +610,8 @@ decoded {result = some x} {d = some found} call =
 
 pub decode-returns : needs.decode-returns-goal
 unfolding decode
-decode-returns known = decoded known.sequences.ensures.value
+decode-returns known = known.decode_with_capacity.ensures.value
+
+pub decode_with_capacity-returns : needs.decode_with_capacity-returns-goal
+unfolding decode
+decode_with_capacity-returns known = decoded known.sequences.ensures.value

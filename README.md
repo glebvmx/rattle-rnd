@@ -27,7 +27,8 @@ that format, and fast enough to be worth using.
 the same block: the bytes of a well-formed block, or `None` for a malformed
 one. The model gives `None` for a token that runs out of bytes, an offset of
 zero, an offset that reaches before the start of the output, and a length that
-no `usize` can hold.
+no `usize` can hold. `decode_with_capacity` returns the same bytes as `decode`:
+it takes the capacity that the window starts with.
 
 Every function that a contract names is tied to its twin in the model by that
 contract, and `bazel build //...` checks all of them, with the proofs that
@@ -145,19 +146,21 @@ Measured on an x86-64 machine outside this repository, best of nine
 decompressions of the same block, in MB/s of output, with the output going to
 `/dev/null` and the block made by upstream `liblz4`:
 
-| corpus | `decompress` | `liblz4` |
-| - | -: | -: |
-| a tar of source code, 262 MB | 2160 | 2420 |
-| 50 MB of random bytes | 2490 | 1440 |
-| 50 MB of zeros | 7070 | 10440 |
-| 50 MB of a 1 KB pattern | 7160 | 10570 |
+| corpus | `decompress` | `decompress` with the capacity | `liblz4` |
+| - | -: | -: | -: |
+| a tar of source code, 262 MB | 2170 | 2405 | 2400 |
+| 50 MB of random bytes | 2490 | 2470 | 1420 |
+| 50 MB of zeros | 7070 | 7990 | 10440 |
+| 50 MB of a 1 KB pattern | 7160 | 7980 | 10570 |
 
 Random bytes expand to their own size, and there `decompress` is the faster of
 the two. Zeros and the pattern expand 250-fold; there `liblz4` writes into a
 buffer that its caller sized, while `decompress` allocates and grows an output
 of its own, and on those blocks the growing costs about as much as the
-copying. On the tar the window is mapped whole and the gap is mostly closed;
-the two sections below say how the time splits and why the mapping matters.
+copying. With the capacity of the output given to `decompress`, as the
+benchmark gives it to `liblz4`, the tar is as fast as `liblz4` and the other
+two gain 12%. The sections below say how the time splits, why the mapping of
+the window matters, and what the capacity changes.
 
 ## Where the time goes
 
@@ -204,17 +207,36 @@ to 2490. The window is now cleared by `resize` as it grows rather than by the
 kernel on first touch, which is the user time going from 67 to 76 ms, against
 the 63 ms of system time that the faults gave back.
 
+## The capacity of the output
+
+`decode` guesses how large the output is, at `length * 4 + 64` bytes, and the
+window grows when that is short. Zeros and the pattern expand 250-fold, so
+there the guess is short by a factor of sixty and `make_room` calls `resize`
+twice: it clears about 49 MB and copies about 26 MB. `decode_with_capacity`
+takes the size of the output instead, and `make_room` then grows the window
+only as far as its capacity reaches, so the window is not moved while the
+output fits. `decompress` passes its third argument, when it has one, as that
+capacity:
+
+```sh
+decompress block.lz4 out [capacity]
+```
+
+With the size of the benchmark file as that argument, the tar goes from 2170
+to 2405 MB/s, zeros from 7070 to 7990 and the pattern from 7160 to 7980; random
+bytes are unchanged. The window is still cleared as it grows, since that is how
+a `Vec` gets its length, and that clearing is most of what is left of the gap
+to `liblz4` on the blocks that expand 250-fold.
+
 ## What could come next
 
 Roughly in the order of the effect each could have:
 
-1. A buffer or a size from the caller. Zeros and the pattern expand 250-fold,
-   so the guess `length * 4 + 64` is short by a factor of sixty, and
-   `make_room` calls `resize` twice: it clears about 49 MB and copies about
-   26 MB, which is about 3 ms of the 7. `liblz4` is handed the size of the
-   output; a `decode_into` that takes a buffer, or a size argument to
-   `decompress`, would do the same for us, and suit a caller that decodes
-   many blocks into one buffer.
+1. A window that is not cleared. On the blocks that expand 250-fold,
+   clearing the window as it grows costs about as much as the data that goes
+   into it, and that is what is left of the gap to `liblz4` there. A buffer
+   that the caller keeps, which a `decode_into` would take, would pay the
+   clearing once for many blocks.
 2. The time split in the benchmark, as in the table above, so that a change
    in the loop can be told from the noise of the kernel.
 3. The loop itself on the tar: 17.5 million sequences, 94% of them a short

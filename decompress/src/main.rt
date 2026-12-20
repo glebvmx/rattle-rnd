@@ -2,22 +2,40 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! `decompress`, from an LZ4 block file to the bytes it holds.
+//!
+//! The capacity is what the output is expected to hold. It only saves the
+//! window from growing: the bytes that come out are the same without it.
 
 #![dialect(Rust)]
 
-use lz4::decode;
+use lz4::{decode, decode_with_capacity};
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.len() < 3 {
-        eprintln!("usage: {} <block> <output>", args[0]);
+        eprintln!("usage: {} <block> <output> [capacity]", args[0]);
         std::process::exit(2);
     }
     let block = std::fs::read(&args[1]).unwrap_or_else(|e| {
         eprintln!("cannot read {}: {e}", args[1]);
         std::process::exit(1);
     });
-    match decode(&block) {
+    let capacity = if args.len() > 3 {
+        match args[3].parse::<usize>() {
+            Ok(size) => Some(size),
+            Err(_) => {
+                eprintln!("usage: {} <block> <output> [capacity]", args[0]);
+                std::process::exit(2);
+            }
+        }
+    } else {
+        None
+    };
+    let out = match capacity {
+        Some(size) => decode_with_capacity(&block, size),
+        None => decode(&block),
+    };
+    match out {
         Some(out) => std::fs::write(&args[2], &out).unwrap_or_else(|e| {
             eprintln!("cannot write {}: {e}", args[2]);
             std::process::exit(1);
@@ -28,3 +46,4 @@ fn main() {
         }
     }
 }
+
