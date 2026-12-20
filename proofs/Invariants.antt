@@ -4,14 +4,15 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants {𝓁} ⦃this_target : ThisTarget⦄ where
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌≤◌
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌≤◌
 use Rattle.lz4.crate.given {𝓁} as given
 from Rattle.lz4.crate.proofs.Parsing use Looping
 from Rattle.lz4.specs.Lz4 use
     copy_back as copy_back_spec, extended as extended_spec, literals as literals_spec,
     next_byte, next_sequence, sequences as sequences_spec
 from Rattle.lz4.specs.Parser use and_then, next, pure, times
-from native.List use length
+from Rattle.lz4.specs.Window use Copied
+from native.List use get_or, length, take
 from std.List use List, ◌++◌
 from std.Path use ◌≡◌
 
@@ -21,12 +22,20 @@ extended = record {
       Looping next_byte now.total now.bytes.old.now (extended_spec now.args.n now.bytes-initial.old.now);
 }
 
-abbrev pub literals : given.literals-given
-literals = record {
-  loop-bytes = λ now.
-      literals_spec now.args.n now.bytes-initial.old.now
-      ≡ and_then (times (now.for-end - now.for-counter) next now.bytes.old.now)
-          λ more. pure (now.out ++ more);
+abbrev pub copy : given.copy-given
+copy = record {
+  far = λ now.
+      Copied now.args.window.old now.args.end now.distance now.window.old now.to
+      × now.to ≤ now.stop;
+}
+
+abbrev pub repeat : given.repeat-given
+repeat = record {
+  near = λ now.
+      Copied now.args.window.old now.args.end now.distance now.window.old now.to
+      × ((m : ℕ) × (now.to ≡ now.end + m * now.distance))
+      × ((m : ℕ) × (now.step ≡ m * now.distance))
+      × (1 ≤ now.step × now.step ≤ 32 × now.end + now.step ≤ now.to + now.distance);
 }
 
 abbrev pub copy_back : given.copy_back-given
@@ -40,5 +49,6 @@ copy_back = record {
 abbrev pub sequences : given.sequences-given
 sequences = record {
   loop-bytes = λ now.
-      Looping next_sequence now.out now.bytes.old.now (sequences_spec now.bytes-initial.old.now);
+      Looping next_sequence (take now.end now.out) now.bytes.old.now (sequences_spec now.bytes-initial.old.now)
+      × now.end ≤ length now.out;
 }

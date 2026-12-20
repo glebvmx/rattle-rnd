@@ -12,17 +12,29 @@
 //!
 //! The model is specs/Lz4.antt. Every function that a contract names is tied
 //! to its twin there by the contract of that function.
+//!
+//! The output is written into a window that is allocated up front, and `end`
+//! says how much of it holds the output so far. A copy moves whole chunks, so
+//! it may write up to SLACK bytes past what it adds, and the window keeps that
+//! much room beyond the output.
 
 #![targets("x86_64-linux")]
+
+use core::slice::{chunk_at_mut, copy_chunk_at};
 
 ghost { use Rattle.lz4.specs.Lz4 as twin };
 ghost { use Rattle.lz4.specs.Parser as parse };
 ghost { from Rattle.lz4.specs.Parser use ◌leaving◌ };
+ghost { from Rattle.lz4.specs.Window use paste };
 
 /// The minimum length of a match. The token's low nibble is added to it.
 const MIN_MATCH: usize = 4;
 
+/// How far past what it adds a copy may write.
+const SLACK: usize = 64;
+
 /// It gives None unless its argument holds.
+#[inline(always)]
 fn require(holds: bool) -> Option<()>
     ensures { (input : List ℕ) → result leaving input ≡ parse.require holds input }
 {
@@ -30,6 +42,7 @@ fn require(holds: bool) -> Option<()>
 }
 
 /// It takes the first byte of its input.
+#[inline(always)]
 fn next(bytes: &mut &[u8]) -> Option<u8>
     ensures { result leaving bytes.new.now ≡ parse.next bytes.old.now }
 {
@@ -41,6 +54,7 @@ fn next(bytes: &mut &[u8]) -> Option<u8>
 }
 
 /// The token's high nibble: how many literals follow, before any extension.
+#[inline(always)]
 fn literal_field(token: u8) -> usize
     ensures { result ≡ twin.literal_field token }
 {
@@ -48,6 +62,7 @@ fn literal_field(token: u8) -> usize
 }
 
 /// The token's low nibble: the match length, before the minimum and any extension.
+#[inline(always)]
 fn match_field(token: u8) -> usize
     ensures { result ≡ twin.match_field token }
 {
@@ -56,6 +71,7 @@ fn match_field(token: u8) -> usize
 
 /// A length that the token's nibble is extended to: each byte adds its own
 /// value, and a byte of 255 means that another follows.
+#[inline(always)]
 fn extended(n: usize, bytes: &mut &[u8]) -> Option<usize>
     ensures { result leaving bytes.new.now ≡ twin.extended n bytes.old.now }
 {
@@ -72,6 +88,7 @@ fn extended(n: usize, bytes: &mut &[u8]) -> Option<usize>
 
 /// The literal length of a sequence: the token's high nibble, extended by the
 /// bytes that follow it when the nibble is 15.
+#[inline(always)]
 fn literal_length(token: u8, bytes: &mut &[u8]) -> Option<usize>
     ensures { result leaving bytes.new.now ≡ twin.literal_length token bytes.old.now }
 {
@@ -85,6 +102,7 @@ fn literal_length(token: u8, bytes: &mut &[u8]) -> Option<usize>
 
 /// The match length of a sequence: the token's low nibble plus the minimum,
 /// extended by the bytes that follow it when the nibble is 15.
+#[inline(always)]
 fn match_length(token: u8, bytes: &mut &[u8]) -> Option<usize>
     ensures { result leaving bytes.new.now ≡ twin.match_length token bytes.old.now }
 {
@@ -97,6 +115,7 @@ fn match_length(token: u8, bytes: &mut &[u8]) -> Option<usize>
 }
 
 /// The offset of a match: two bytes, the low one first.
+#[inline(always)]
 fn offset_of(bytes: &mut &[u8]) -> Option<usize>
     ensures { result leaving bytes.new.now ≡ twin.offset_of bytes.old.now }
 {
@@ -105,15 +124,89 @@ fn offset_of(bytes: &mut &[u8]) -> Option<usize>
     Some(low as usize + 256 * high as usize)
 }
 
-/// The first n bytes of the input.
-fn literals(n: usize, bytes: &mut &[u8]) -> Option<Vec<u8>>
-    ensures { result leaving bytes.new.now ≡ twin.literals n bytes.old.now }
+/// It reads all the bytes before it writes any, so the two ranges may overlap.
+#[inline(always)]
+fn copy32(s: &mut [u8], from: usize, to: usize)
+    requires from { from + 32 ≤ length s.old }
+    requires to { to + 32 ≤ length s.old }
+    ensures { s.new ≡ paste to s.old (take 32 (drop from s.old)) }
 {
-    let mut out = Vec::new();
-    for _ in 0..n {
-        out.push(next(bytes)?);
+    let chunk: [u8; 32] = *chunk_at_mut(s, from);
+    *chunk_at_mut(s, to) = chunk;
+}
+
+/// It writes `source` over `target`, from `at` on.
+fn put(target: &mut [u8], at: usize, source: &[u8])
+    requires { at + length source.now ≤ length target.old }
+    ensures { target.new ≡ paste at target.old source.now }
+{
+    target
+        .split_at_mut(at)
+        .1
+        .split_at_mut(source.len())
+        .0
+        .copy_from_slice(source);
+}
+
+/// A match that one copy covers.
+#[inline(always)]
+fn copy_short(window: &mut [u8], end: usize, run: usize, distance: usize) -> usize
+    requires room { end + 32 ≤ length window.old }
+    requires short { run ≤ 32 × run ≤ distance × distance ≤ end }
+    ensures end { result ≡ end + run }
+    ensures written { take result window.new ≡ twin.copy_back run distance (take end window.old) }
+{
+    copy32(window, end - distance, end);
+    end + run
+}
+
+/// A match of any kind.
+#[inline(always)]
+fn copy(window: &mut [u8], end: usize, run: usize, distance: usize) -> usize
+    requires room { end + run + 64 ≤ length window.old }
+    requires distance { 1 ≤ distance × distance ≤ end }
+    ensures end { result ≡ end + run }
+    ensures written { take result window.new ≡ twin.copy_back run distance (take end window.old) }
+{
+    if distance < 32 {
+        return repeat(window, end, run, distance);
     }
-    Some(out)
+    let stop = end + run;
+    let mut to = end;
+    'far: loop {
+        copy32(window, to - distance, to);
+        copy32(window, to + 32 - distance, to + 32);
+        to += 64;
+        if to >= stop {
+            return stop;
+        }
+    }
+}
+
+/// The bytes repeat, so they can come from one place, in steps of whole periods.
+#[inline(never)]
+fn repeat(window: &mut [u8], end: usize, run: usize, distance: usize) -> usize
+    requires room { end + run + 64 ≤ length window.old }
+    requires distance { 1 ≤ distance × distance ≤ end × distance < 32 }
+    ensures end { result ≡ end + run }
+    ensures written { take result window.new ≡ twin.copy_back run distance (take end window.old) }
+{
+    let stop = end + run;
+    if distance == 1 {
+        let byte = window[end - 1];
+        window.split_at_mut(end).1.split_at_mut(run).0.fill(byte);
+        return stop;
+    }
+    let mut to = end;
+    let mut step = distance;
+    'near: while to < stop {
+        copy32(window, end - distance, to);
+        to += step;
+        if step <= 16 {
+            step += step;
+        }
+    }
+    stop
 }
 
 /// One byte at a time, so that a match may reach into itself
@@ -126,24 +219,93 @@ fn copy_back(len: usize, offset: usize, out: &mut Vec<u8>)
     }
 }
 
+/// It makes room for `run` more bytes, and for the slack that a copy may write past them.
+/// It gives false when no `usize` holds that much.
+#[inline(always)]
+fn make_room(out: &mut Vec<u8>, end: usize, run: usize) -> bool
+    requires { end ≤ length out.old }
+    ensures kept { take end out.new ≡ take end out.old }
+    ensures room { result ≡ true → end + run + 64 ≤ length out.new }
+{
+    let Some(sum) = end.checked_add(run) else {
+        return false;
+    };
+    let Some(want) = sum.checked_add(2 * SLACK) else {
+        return false;
+    };
+    if out.len() - end < run + SLACK {
+        out.resize(want.max(out.len().saturating_mul(2)), 0);
+    }
+    true
+}
+
+/// It writes the literals of a sequence, the first `lit_len` bytes of `whole`, at `end` in the window.
+/// It gives the new end.
+#[inline(always)]
+fn put_literals(out: &mut Vec<u8>, end: usize, lit_len: usize, taken: &[u8], whole: &[u8]) -> usize
+    requires { end ≤ length out.old × taken.now ≡ take lit_len whole.now × lit_len ≤ length whole.now }
+    ensures { take result out.new ≡ take end out.old ++ take lit_len whole.now × result ≤ length out.new }
+{
+    if make_room(out, end, lit_len) {
+        if lit_len <= 16 && whole.len() >= 16 {
+            let chunk: [u8; 16] = copy_chunk_at(whole, 0);
+            *chunk_at_mut(out, end) = chunk;
+        } else {
+            put(out, end, taken);
+        }
+        end + lit_len
+    } else {
+        // No `usize` holds the room that this needs, so it can only run out of memory.
+        out.truncate(end);
+        out.extend_from_slice(taken);
+        out.len()
+    }
+}
+
+/// It copies the match of `len` bytes from `offset` back to `end` in the window.
+/// It gives the new end.
+#[inline(always)]
+fn copy_match(out: &mut Vec<u8>, end: usize, len: usize, offset: usize) -> usize
+    requires { end ≤ length out.old × 1 ≤ offset × offset ≤ end }
+    ensures { take result out.new ≡ twin.copy_back len offset (take end out.old) × result ≤ length out.new }
+{
+    if make_room(out, end, len) {
+        if len <= 32 && len <= offset {
+            copy_short(out, end, len, offset)
+        } else {
+            copy(out, end, len, offset)
+        }
+    } else {
+        // The same, one byte at a time.
+        out.truncate(end);
+        copy_back(len, offset, out);
+        out.len()
+    }
+}
+
 /// The sequences of a block.
 fn sequences(bytes: &mut &[u8]) -> Option<Vec<u8>>
     ensures { result leaving bytes.new.now ≡ twin.sequences bytes.old.now }
 {
-    let mut out = Vec::new();
+    let mut out = Vec::zeroed(bytes.len().saturating_mul(4).saturating_add(SLACK));
+    let mut end = 0;
     loop {
         let token = next(bytes)?;
         let lit_len = literal_length(token, bytes)?;
-        let taken = literals(lit_len, bytes)?;
-        out.extend_from_slice(&taken);
+        require(lit_len <= bytes.len())?;
+        let whole = *bytes;
+        let (taken, rest) = whole.split_at(lit_len);
+        end = put_literals(&mut out, end, lit_len, taken, whole);
+        *bytes = rest;
         if bytes.len() == 0 {
+            out.truncate(end);
             return Some(out);
         }
         let offset = offset_of(bytes)?;
         require(offset >= 1)?;
-        require(offset <= out.len())?;
+        require(offset <= end)?;
         let len = match_length(token, bytes)?;
-        copy_back(len, offset, &mut out);
+        end = copy_match(&mut out, end, len, offset);
     }
 }
 
