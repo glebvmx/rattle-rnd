@@ -158,6 +158,87 @@ buffer that its caller sized, while `decompress` allocates and grows an output
 of its own, and on those blocks the growing costs about as much as the
 copying.
 
+## Where the time goes
+
+The four blocks of the table above, timed as whole processes: read the block
+file, decode, write the output to `/dev/null`. The columns are the wall time,
+the user and system time it splits into, and the minor page faults of the
+process, best of several runs. `liblz4` is the C harness of the benchmark,
+which is given the size of the output.
+
+| corpus | `decompress` wall / user / sys, ms | faults | `liblz4` wall / user / sys, ms | faults |
+| - | -: | -: | -: | -: |
+| a tar of source code | 184 / 84 / 100 | 64605 | 108 / 36-56 / 52-72 | 645-1157 |
+| 50 MB of random bytes | 32 / 8 / 24 | 12263 | 35 / 9 / 26 | 1021 |
+| 50 MB of zeros | 8 / 4 / 4 | 614 | | |
+| 50 MB of a 1 KB pattern | 7 / 3 / 3 | 616 | | |
+
+On the first two blocks more than half of the wall time is system time:
+reading the block, and the faults and zeroing of the pages of the output. On
+random bytes the decoder itself is one copy of 50 MB, so a faster copy loop
+would not show there. Zeros and the pattern are two sequences with a match of
+25 MB each, so those times are the speed of writing memory.
+
+## Huge pages
+
+The machine has transparent huge pages on (`enabled` is `always`, and memory
+was not tight), and the buffers of `liblz4` get 2 MB pages: that is why its
+fault count is about a thousand. On our side the input gets them too: the
+block is read into a buffer that the heap maps whole, and the buffers that
+`make_room` grows with `resize` get them as well, which is why zeros and the
+pattern have 614 faults.
+
+The window that `sequences` allocates with `Vec::zeroed` does not get them.
+The heap of Rattle maps a large zeroed block a whole number of 512 KB units
+plus 4096 bytes, on purpose: a zeroed block may be touched here and there,
+and a huge page would be asked for whole. `map_pages`, the intrinsic that
+maps it, tells the kernel to decline huge pages when the size is not a
+multiple of a quarter of a huge page, and 4096 bytes past the units is
+exactly that. So the mapping is backed by 4 KB pages, and the 262 MB of the
+tar cost 64605 faults of about a microsecond each.
+
+There are two ways to get the pages back:
+
+- In `src/lib.rt`: allocate the window with `Vec::with_capacity` and let
+  `make_room` grow it with `resize`. A block that the heap maps without the
+  extra bytes leaves huge pages to the system, which here has them on. The
+  window is then cleared explicitly, so this trades faults for zeroing. The
+  contracts do not change.
+- In the heap of Rattle: let a caller say that a zeroed block will be written
+  densely, and map it without the extra bytes. It then takes what Linux
+  gives, which on a machine with huge pages on is 2 MB pages. The kernel
+  zeroes them on fault, and no byte of the buffer is written twice.
+
+## What could come next
+
+Roughly in the order of the effect each could have:
+
+1. Huge pages for the window, as above. On the tar the system time is most of
+   the gap to `liblz4`.
+2. A buffer or a size from the caller. Zeros and the pattern expand 250-fold,
+   so the guess `length * 4 + 64` is short by a factor of sixty, and
+   `make_room` calls `resize` twice: it clears about 49 MB and copies about
+   26 MB, which is about 3 ms of the 8. `liblz4` is handed the size of the
+   output; a `decode_into` that takes a buffer, or a size argument to
+   `decompress`, would do the same for us, and suit a caller that decodes
+   many blocks into one buffer.
+3. The time split in the benchmark, as in the table above, so that a change
+   in the loop can be told from the noise of the kernel.
+4. The loop itself on the tar: 17.5 million sequences, 94% of them a short
+   match that is one 32-byte copy, 84 ms of user time, about 14 cycles each,
+   against 36 to 56 ms for `liblz4`. A token and an offset read as one chunk,
+   and fewer bounds checks, are the candidates. Unlike the items above, they
+   need new lemmas.
+5. A limit on the output. A block of 196 KB decodes zeros into 50 MB, and the
+   format allows about 255 times the input. `decode` gives `None` for what is
+   wrong, but has no ceiling on what is right.
+
+Tried and left out, each within noise or worse: `fill_bytes` for a run of one
+byte, a 64-byte copy for a far match, explicit bounds checks before the
+copies, `offset_of` in one step, growing the window with a fresh `Vec::zeroed`
+and a copy, `#[inline(never)]` on `put`, and one `checked_add` in `make_room`.
+
+
 ## Checking the model against liblz4
 
 `benchmark/check_model.py` runs the model of `specs/Lz4.antt`, transcribed
