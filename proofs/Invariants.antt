@@ -48,7 +48,7 @@ copy_back = record {
 
 abbrev pub sequences : given.sequences-given
 sequences = record {
-  loop-bytes = λ now.
-      Looping next_sequence (take now.end now.out) now.bytes.old.now (sequences_spec now.bytes-initial.old.now)
+  loop-input = λ now.
+      Looping next_sequence (take now.end now.out) now.input.now (sequences_spec now.args.bytes.old.now)
       × now.end ≤ length now.out;
 }

@@ -289,22 +289,24 @@ fn sequences(bytes: &mut &[u8]) -> Option<Vec<u8>>
 {
     let mut out = Vec::zeroed(bytes.len().saturating_mul(4).saturating_add(SLACK));
     let mut end = 0;
+    let mut input: &[u8] = *bytes;
     loop {
-        let token = next(bytes)?;
-        let lit_len = literal_length(token, bytes)?;
-        require(lit_len <= bytes.len())?;
-        let whole = *bytes;
+        let token = next(&mut input)?;
+        let lit_len = literal_length(token, &mut input)?;
+        require(lit_len <= input.len())?;
+        let whole = input;
         let (taken, rest) = whole.split_at(lit_len);
         end = put_literals(&mut out, end, lit_len, taken, whole);
-        *bytes = rest;
-        if bytes.len() == 0 {
+        input = rest;
+        if input.len() == 0 {
             out.truncate(end);
+            *bytes = input;
             return Some(out);
         }
-        let offset = offset_of(bytes)?;
+        let offset = offset_of(&mut input)?;
         require(offset >= 1)?;
         require(offset <= end)?;
-        let len = match_length(token, bytes)?;
+        let len = match_length(token, &mut input)?;
         end = copy_match(&mut out, end, len, offset);
     }
 }
