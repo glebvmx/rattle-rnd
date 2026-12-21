@@ -17,6 +17,7 @@ that format, and fast enough to be worth using.
 | `src/lib.rt` | The implementation, in Rattle, with contracts that tie it to the model. |
 | `proofs/` | The proofs that the implementation agrees with the model. |
 | `decompress/` | `decompress`, a program that decodes one LZ4 block file. |
+| `reuse/` | A test driver for the three decoder entry points and the cost of clearing the window. |
 | `benchmark/` | The speed harness against upstream `liblz4`, and a check of the model against it. |
 | `packaging/` | Packs a built compiler into a Debian package, and puts an installed one where Bazel expects it. |
 | `docs/` | The upstream description of the block format, and the Linux kernel's decompressor, for reference. |
@@ -30,6 +31,14 @@ zero, an offset that reaches before the start of the output, and a length that
 no `usize` can hold. `decode_with_capacity` returns the same bytes as `decode`:
 it takes the capacity that the window starts with.
 
+`decode_into` takes the window itself. Its `value` contract says that the
+returned length and the final window, viewed as an optional prefix, give
+the same answer as the model. Its `bound` contract says that the prefix
+fits. The lemma `independent` in `specs/Window.antt` applies these facts to
+two calls on the same block. Both fail, or both succeed with equal prefixes.
+Since each prefix fits, its length is exactly the returned number. The
+initial windows can differ in both length and contents.
+
 Every function that a contract names is tied to its twin in the model by that
 contract, and `bazel build //...` checks all of them, with the proofs that
 discharge what the contracts leave open. `bazel build //decompress:decompress`
@@ -41,8 +50,9 @@ The model itself is not proved to match the format. It is checked against
 
 ## How it decodes
 
-`sequences` writes the output into a window that it allocates up front, and
-`end` says how much of the window holds the output so far. A copy moves whole
+Each call of `sequences_into` starts with an empty dictionary. The caller
+or the allocating wrapper supplies the window. The cursor `end` records
+how much of it holds the output so far. A copy moves whole
 chunks, so it may write up to 64 bytes past what it adds. The window keeps that
 much slack, and each step makes room for it.
 
@@ -185,12 +195,12 @@ would not show there. Zeros and the pattern are two sequences with a match of
 
 ## Huge pages
 
-The window that `sequences` writes into is allocated with `Vec::with_capacity`
-and grown by `make_room` with `resize`. It is not a zeroed block, so the heap
-maps it without the extra bytes that a zeroed one gets, and it takes what
-Linux gives; this machine has transparent huge pages on (`enabled` is
-`always`), so the window gets 2 MB pages, as the buffers of `liblz4` do and as
-the input of `decompress` always did.
+For the two APIs that return a vector, `sequences` allocates the window
+with `Vec::with_capacity`. When the output grows, `make_room` calls `resize`.
+The heap maps the window without the extra bytes it gives a zeroed block.
+On this machine transparent huge pages are enabled (`always`), so the
+window gets 2 MB pages, as the buffers of `liblz4` and the input of
+`decompress` do.
 
 With `Vec::zeroed` the window got 4 KB pages instead. The heap of Rattle maps a
 large zeroed block a whole number of 512 KB units plus 4096 bytes, on purpose:
@@ -228,22 +238,44 @@ bytes are unchanged. The window is still cleared as it grows, since that is how
 a `Vec` gets its length, and that clearing is most of what is left of the gap
 to `liblz4` on the blocks that expand 250-fold.
 
+## Reusing the output window
+
+If you decode many independent blocks, initialize a vector once and keep
+its length between calls. For example, given a known upper bound on the
+output size, the same vector can serve the entire loop. The example
+assumes the size and allocation are valid.
+
+```rust
+let mut out = vec![0u8; max_output.checked_add(64).unwrap()];
+for block in blocks {
+    match lz4::decode_into(block, &mut out) {
+        Some(n) => consume(&out[..n]),
+        None => continue,
+    }
+}
+```
+
+Only the first `n` bytes are the result. The tail can contain old data or
+bytes written by a wide copy. On `None` the window may have grown and its
+contents are unspecified. You can reuse it immediately for the next block.
+Do not clear or truncate the vector between blocks if you want to reuse
+the initialized space.
+
+For a block that decodes to `n` bytes, a length of at least `n + 64` avoids
+growth when `n + 128` fits in `usize`. Each intermediate end is at most
+`n`, leaving room for the 64 bytes of slack. Reserving capacity alone leaves
+the length unchanged. If the size is unknown, start with `Vec::new()` and
+let the window grow. The initial size imposes no limit on decoded output.
+
 ## What could come next
 
-Roughly in the order of the effect each could have:
-
-1. A window that is not cleared. On the blocks that expand 250-fold,
-   clearing the window as it grows costs about as much as the data that goes
-   into it, and that is what is left of the gap to `liblz4` there. A buffer
-   that the caller keeps, which a `decode_into` would take, would pay the
-   clearing once for many blocks.
-2. The time split in the benchmark, as in the table above, so that a change
+1. The time split in the benchmark, as in the table above, so that a change
    in the loop can be told from the noise of the kernel.
-3. The loop itself on the tar: 17.5 million sequences, 94% of them a short
+2. The loop itself on the tar: 17.5 million sequences, 94% of them a short
    match that is one 32-byte copy, 76 ms of user time against 36 to 56 for
    `liblz4`. A token and an offset read as one chunk, and fewer bounds
-   checks, are the candidates. Unlike the items above, they need new lemmas.
-4. A limit on the output. A block of 196 KB decodes zeros into 50 MB, and the
+   checks, are the candidates. They need new lemmas.
+3. A limit on the output. A block of 196 KB decodes zeros into 50 MB, and the
    format allows about 255 times the input. `decode` gives `None` for what is
    wrong, but has no ceiling on what is right.
 
@@ -288,6 +320,29 @@ python3 benchmark/check_binary.py 200    # 200 and 600
 ```
 
 It exits with a non-zero status if a check fails.
+
+## Checking reuse
+
+With the `reuse` and `decompress` binaries available, run the following
+from the repository root with Python 3.9 or later.
+
+```sh
+python3 benchmark/check_reuse.py
+```
+
+The script looks under `bazel-bin`. Set `REUSE` and `DECOMPRESS` to use
+binaries elsewhere. The driver checks the three APIs against the same
+expected output. It varies the initial length and fill byte, checks that a window
+with enough space keeps its length, capacity and address and reuses a window after failure.
+The script uses the Python model and a known answer for offset 65535.
+The driver is test code. The proof covers the decoder.
+
+To inspect timing for one pair of compressed and original files, run
+`bazel-bin/reuse/reuse block.lz4 original 5`. Each line gives a mode and
+the elapsed nanoseconds. Modes 0 through 3 are `decode`,
+`decode_with_capacity` with the original size, `decode_into` with a reused
+window, and `decode_into` with a full clear inside the timed interval.
+Each round rotates the order and checks the results outside the timer.
 
 ## CI
 

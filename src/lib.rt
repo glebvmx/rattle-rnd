@@ -25,7 +25,7 @@ use core::slice::{chunk_at_mut, copy_chunk_at};
 ghost { use Rattle.lz4.specs.Lz4 as twin };
 ghost { use Rattle.lz4.specs.Parser as parse };
 ghost { from Rattle.lz4.specs.Parser use ◌leaving◌ };
-ghost { from Rattle.lz4.specs.Window use paste };
+ghost { from Rattle.lz4.specs.Window use paste, view, fits };
 
 /// The minimum length of a match. The token's low nibble is added to it.
 const MIN_MATCH: usize = 4;
@@ -284,11 +284,11 @@ fn copy_match(out: &mut Vec<u8>, end: usize, len: usize, offset: usize) -> usize
     }
 }
 
-/// The sequences of a block, in a window that holds `capacity` bytes before it has to grow.
-fn sequences(bytes: &mut &[u8], capacity: usize) -> Option<Vec<u8>>
-    ensures { result leaving bytes.new.now ≡ twin.sequences bytes.old.now }
+/// Decode one independent block. Only the first end bytes are a dictionary.
+fn sequences_into(bytes: &mut &[u8], out: &mut Vec<u8>) -> Option<usize>
+    ensures value { view result out.new leaving bytes.new.now ≡ twin.sequences bytes.old.now }
+    ensures bound { fits result out.new }
 {
-    let mut out = Vec::with_capacity(capacity);
     let mut end = 0;
     let mut input: &[u8] = *bytes;
     loop {
@@ -297,19 +297,40 @@ fn sequences(bytes: &mut &[u8], capacity: usize) -> Option<Vec<u8>>
         require(lit_len <= input.len())?;
         let whole = input;
         let (taken, rest) = whole.split_at(lit_len);
-        end = put_literals(&mut out, end, lit_len, taken, whole);
+        end = put_literals(out, end, lit_len, taken, whole);
         input = rest;
         if input.len() == 0 {
-            out.truncate(end);
             *bytes = input;
-            return Some(out);
+            return Some(end);
         }
         let offset = offset_of(&mut input)?;
         require(offset >= 1)?;
         require(offset <= end)?;
         let len = match_length(token, &mut input)?;
-        end = copy_match(&mut out, end, len, offset);
+        end = copy_match(out, end, len, offset);
     }
+}
+
+/// An owned result exposes only the decoded prefix.
+fn sequences(bytes: &mut &[u8], capacity: usize) -> Option<Vec<u8>>
+    ensures { result leaving bytes.new.now ≡ twin.sequences bytes.old.now }
+{
+    let mut out = Vec::with_capacity(capacity);
+    let end = sequences_into(bytes, &mut out)?;
+    out.truncate(end);
+    Some(out)
+}
+
+/// Decode into an initialized, reusable window. On success, read only out[..n].
+/// Keep its length between calls. A length of n + 64 avoids growth for an
+/// n-byte block when n + 128 fits. The tail may change even on success.
+/// None leaves the window reusable, with no guarantee about its contents.
+pub fn decode_into(block: &[u8], out: &mut Vec<u8>) -> Option<usize>
+    ensures value { view result out.new ≡ twin.decode block.now }
+    ensures bound { fits result out.new }
+{
+    let mut bytes = block;
+    sequences_into(&mut bytes, out)
 }
 
 /// What a block decodes to.

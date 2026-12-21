@@ -18,6 +18,7 @@ from native.List use
 from native.Nat use add-zero, add_assoc
 from native.Numerals use add-one
 from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
+from std.Option use Option, none, some
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
 -- ---- parts of lists
@@ -138,7 +139,7 @@ pub copied_byte : (old : List ℕ) (end run : ℕ)
     → 1 ≤ end
     → end + run ≤ length old
     → Copied old end 1 (paste end old (replicate run (get_or old (end - 1) 0))) (end + run)
-copied_byte old end run some room =
+copied_byte old end run positive room =
     let part = replicate run (get_or old (end - 1) 0) in
     let long : length part ≡ run = length-replicate _ _ in
     let fits : end + length part ≤ length old = omega in
@@ -203,10 +204,10 @@ mod _ {old w : List ℕ} {end d to : ℕ} (c : Copied old end d w to) (near : d 
       → end + run ≤ length w
       → take (end + run) w ≡ copy_back run d (take end old)
   unfolding copy_back
-  copied_all zero some reached room = rw add-zero c.kept
-  copied_all (suc n) some reached room =
+  copied_all zero positive reached room = rw add-zero c.kept
+  copied_all (suc n) positive reached room =
       rw (← c.kept)
-        (sym (copies (suc n) w d end (some omega) near room λ k a b. c.repeats k a omega))
+        (sym (copies (suc n) w d end (positive omega) near room λ k a b. c.repeats k a omega))
 
 pub copied_twice : {old w middle new : List ℕ} {end d to : ℕ}
     → Copied old end d w to
@@ -221,3 +222,25 @@ copied_twice {to = to} c near first second far room more =
     let once = copied_more c near 0 32 32 _ first omega omega omega omega room in
     rw (add_assoc to 32 32) at
       (copied_more once near 0 32 32 _ second omega omega omega omega omega)
+
+-- The caller owns the storage. Only this projection is the result.
+abbrev pub view : Option ℕ → List ℕ → Option (List ℕ)
+view none _ = none
+view (some n) w = some (take n w)
+
+abbrev pub fits : Option ℕ → List ℕ → Type 0
+fits r w = (n : ℕ) → r ≡ some n → n ≤ length w
+
+-- Apply to the two contracts with the same block. No relation on the
+-- initial windows or on the unused parts of their final values is needed.
+pub independent : (r s : Option ℕ) (w v : List ℕ) (answer : Option (List ℕ))
+    → view r w ≡ answer → fits r w
+    → view s v ≡ answer → fits s v
+    → (r ≡ s) × (view r w ≡ view s v)
+independent none none w v a p f q g = (refl, refl)
+independent none (some m) w v a p f q g = absurd cc
+independent (some n) none w v a p f q g = absurd cc
+independent (some n) (some m) w v a p f q g =
+    let same : take n w ≡ take m v = cc in
+    let size = sym (length-take-le n w (f n refl)) ∙ ap length same ∙ length-take-le m v (g m refl) in
+    (ap some size, p ∙ sym q)
