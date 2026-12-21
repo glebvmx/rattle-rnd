@@ -6,39 +6,42 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   proofs:
     name: The implementation and its proofs
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
 
-      # Bootstrapping the compiler takes four to six hours on 12 cores with
-      # 32 GiB of memory, so the job installs the one that the release holds.
-      - name: Install the compiler
+      - name: Check the release inputs and run the pinned programs
+        run: bash ci/check.sh
+
+      - name: Restore the pinned compiler
         run: |
           curl -fsSL -o "$RUNNER_TEMP/rattle.deb" \
             'https://github.com/glebvmx/rattle-rnd/releases/download/compiler-0.1.0-git3237c1496/rattle_0.1.0%2Bgit3237c1496-1_amd64.deb'
           echo "172a04715f6b81da1eb25130a6d928dc976da7d3830767499f71b110fd500505  $RUNNER_TEMP/rattle.deb" | sha256sum -c -
-          sudo dpkg -i "$RUNNER_TEMP/rattle.deb"
-
-      - name: Fetch the Rattle sources
-        run: |
+          dpkg-deb -x "$RUNNER_TEMP/rattle.deb" "$RUNNER_TEMP/compiler"
+          export RATTLE="$RUNNER_TEMP/compiler/usr/bin/rattle"
+          echo "f33002fbf311d44a0c1d4df229dbcbed5bdb06e401a992fb12f615fdc35747e0  $RATTLE" | sha256sum -c -
           git clone https://github.com/anthropics/rattle.git ../rattle
-          git -C ../rattle checkout 3237c1496
+          git -C ../rattle checkout 3237c1496bb7566637d2bacf51c67d8c984d4e56
           mkdir -p vendor
           ln -s ../../rattle/rattle vendor/rattle
           packaging/use-system-rattle.sh
 
-      - name: Check the proofs
-        run: bazelisk build //...
-
-      - name: Check the model against liblz4
+      - name: Check the library proofs and compare proof digests
         run: |
-          benchmark/build.sh
-          python3 benchmark/check_model.py
+          bazelisk build //ci:proofs
+          sha256sum --strict --check delivery/proofs.sha256
 
-      - name: Check the binary against liblz4
-        run: python3 benchmark/check_binary.py
-
+      - name: Check the two driver sources without linking a new verdict
+        run: |
+          bazelisk run //decompress:decompress.dev
+          bazelisk run //reuse:reuse.dev

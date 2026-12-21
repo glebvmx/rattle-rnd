@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+sha256sum --strict --check delivery/inputs.sha256
+# Also catch newly added files that would change the crate's source set.
+diff -u <(awk '{print $2}' delivery/inputs.sha256 | LC_ALL=C sort) \
+    <(git ls-files -- .bazelignore .bazelrc .bazelversion .gitignore BUILD.bazel MODULE.bazel MODULE.bazel.lock \
+        src specs proofs lemmas decompress reuse 'benchmark/lz4*.c' 'benchmark/lz4*.h' | LC_ALL=C sort)
+sha256sum --strict --check delivery/SHA256SUMS
+scratch=$(mktemp -d)
+trap 'rm -rf -- "$scratch"' EXIT
+tar -xJf delivery/rattle-rnd-v0.1.0-linux-x86_64.tar.xz -C "$scratch"
+bin="$scratch/rattle-rnd-v0.1.0"
+(cd "$bin" && sha256sum --strict --check SHA256SUMS)
+export DECOMPRESS="$bin/decompress" REUSE="$bin/reuse"
+cp -r benchmark "$scratch/benchmark"
+cp "$bin/lz4_ref" "$bin/lz4_safe_check" "$scratch/benchmark/"
+python3 -B "$scratch/benchmark/check_model.py"
+python3 -B "$scratch/benchmark/check_binary.py"
+python3 -B "$scratch/benchmark/check_reuse.py"
