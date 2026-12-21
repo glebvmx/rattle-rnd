@@ -1,0 +1,6 @@
+load(":check.bzl", "check_library")
+
+check_library(
+    name = "proofs",
+    library = "//:lz4",
+)

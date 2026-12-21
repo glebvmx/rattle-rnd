@@ -432,22 +432,22 @@ peek_if_not input x y is = ap (λ c. (if c then x else y) input) is
 mod _ where
   unfolding next_sequence and_then if◌then◌else◌
 
-  pub sequences-loop-input-init : needs.sequences-loop-input-init-goal
-  sequences-loop-input-init known = (loop-starts _ _ _, omega)
+  pub sequences_into-loop-input-init : needs.sequences_into-loop-input-init-goal
+  sequences_into-loop-input-init known = (loop-starts _ _ _, omega)
 
-  pub sequences-returns-in_err-token : needs.sequences-returns-in_err-token-goal
-  sequences-returns-in_err-token known =
+  pub sequences_into-returns-in_err-token : needs.sequences_into-returns-in_err-token-goal
+  sequences_into-returns-in_err-token known =
       loop-fails _ known.loop-input.invariant.0
         (err known.next-token.ensures.value known.in_err-token.is)
 
-  pub sequences-returns-in_err-lit_len : needs.sequences-returns-in_err-lit_len-goal
-  sequences-returns-in_err-lit_len known =
+  pub sequences_into-returns-in_err-lit_len : needs.sequences_into-returns-in_err-lit_len-goal
+  sequences_into-returns-in_err-lit_len known =
       loop-fails _ known.loop-input.invariant.0 (
         ok known.next-token.ensures.value known.in_ok-token.is
         ∙ err known.literal_length-lit_len.ensures.value known.in_err-lit_len.is)
 
-  pub sequences-returns-in_err-require : needs.sequences-returns-in_err-require-goal
-  sequences-returns-in_err-require known =
+  pub sequences_into-returns-in_err-require : needs.sequences_into-returns-in_err-require-goal
+  sequences_into-returns-in_err-require known =
       let short : length known.borrow-literal_length.new.now < known.in_ok-lit_len.field-0 =
         grind_qf (fails known.require.ensures.value known.in_err-require.is, known.len.ensures.value) in
       loop-fails _ known.loop-input.invariant.0 (
@@ -455,24 +455,24 @@ mod _ where
         ∙ ok known.literal_length-lit_len.ensures.value known.in_ok-lit_len.is
         ∙ rw (times-short _ _ short) refl)
 
-  pub sequences-split_at-taken-requires : needs.sequences-split_at-taken-requires-goal
-  sequences-split_at-taken-requires known =
+  pub sequences_into-split_at-taken-requires : needs.sequences_into-split_at-taken-requires-goal
+  sequences_into-split_at-taken-requires known =
       grind_qf (held known.require.ensures.value known.in_ok-require.is, known.len.ensures.value)
 
-  pub sequences-put_literals-end-requires : needs.sequences-put_literals-end-requires-goal
-  sequences-put_literals-end-requires known =
+  pub sequences_into-put_literals-end-requires : needs.sequences_into-put_literals-end-requires-goal
+  sequences_into-put_literals-end-requires known =
       (known.loop-input.invariant.1,
        known.split_at-taken.ensures.front,
        grind_qf (held known.require.ensures.value known.in_ok-require.is, known.len.ensures.value))
 
-  pub sequences-returns-then-len-eq0 : needs.sequences-returns-then-len-eq0-goal
-  sequences-returns-then-len-eq0 known =
+  pub sequences_into-returns-then-len-eq0 : needs.sequences_into-returns-then-len-eq0-goal
+  sequences_into-returns-then-len-eq0 known =
       let input = known.borrow-literal_length.new.now in
       let fits : known.in_ok-lit_len.field-0 ≤ length input =
         grind_qf (held known.require.ensures.value known.in_ok-require.is, known.len.ensures.value) in
       let cond : (length known.split_at-taken.result.1.now == 0) ≡ true =
         grind_qf (rw known.len-2.ensures.value at known.if-len-eq0.is) in
-      rw (known.end-bytes, known.truncate.ensures.keeps) (
+      rw (known.end-bytes, known.end-out) (
         loop-ends _ known.loop-input.invariant.0 (
           ok known.next-token.ensures.value known.in_ok-token.is
           ∙ ok known.literal_length-lit_len.ensures.value known.in_ok-lit_len.is
@@ -482,8 +482,8 @@ mod _ where
               ∙ sym (ap (λ o. some (done o, known.split_at-taken.result.1.now))
                   known.put_literals-end.ensures.value.0)))))
 
-  pub sequences-returns-in_err-offset : needs.sequences-returns-in_err-offset-goal
-  sequences-returns-in_err-offset known =
+  pub sequences_into-returns-in_err-offset : needs.sequences_into-returns-in_err-offset-goal
+  sequences_into-returns-in_err-offset known =
       let input = known.borrow-literal_length.new.now in
       let fits : known.in_ok-lit_len.field-0 ≤ length input =
         grind_qf (held known.require.ensures.value known.in_ok-require.is, known.len.ensures.value) in
@@ -497,8 +497,8 @@ mod _ where
               peek_if_not known.split_at-taken.result.1.now _ _ cond
               ∙ err known.offset_of-offset.ensures.value known.in_err-offset.is)))
 
-  pub sequences-returns-in_err-require-2 : needs.sequences-returns-in_err-require-2-goal
-  sequences-returns-in_err-require-2 known =
+  pub sequences_into-returns-in_err-require-2 : needs.sequences_into-returns-in_err-require-2-goal
+  sequences_into-returns-in_err-require-2 known =
       let input = known.borrow-literal_length.new.now in
       let fits : known.in_ok-lit_len.field-0 ≤ length input =
         grind_qf (held known.require.ensures.value known.in_ok-require.is, known.len.ensures.value) in
@@ -513,8 +513,8 @@ mod _ where
               ∙ ok known.offset_of-offset.ensures.value known.in_ok-offset.is
               ∙ err (known.require-2.ensures.value known.borrow-offset_of.new.now) known.in_err-require-2.is)))
 
-  pub sequences-returns-in_err-require-3 : needs.sequences-returns-in_err-require-3-goal
-  sequences-returns-in_err-require-3 known =
+  pub sequences_into-returns-in_err-require-3 : needs.sequences_into-returns-in_err-require-3-goal
+  sequences_into-returns-in_err-require-3 known =
       let input = known.borrow-literal_length.new.now in
       let fits : known.in_ok-lit_len.field-0 ≤ length input =
         grind_qf (held known.require.ensures.value known.in_ok-require.is, known.len.ensures.value) in
@@ -535,8 +535,8 @@ mod _ where
               ∙ ok (known.require-2.ensures.value known.borrow-offset_of.new.now) known.in_ok-require-2.is
               ∙ err (rw out1_len at (known.require-3.ensures.value known.borrow-offset_of.new.now)) known.in_err-require-3.is)))
 
-  pub sequences-returns-in_err-len : needs.sequences-returns-in_err-len-goal
-  sequences-returns-in_err-len known =
+  pub sequences_into-returns-in_err-len : needs.sequences_into-returns-in_err-len-goal
+  sequences_into-returns-in_err-len known =
       let input = known.borrow-literal_length.new.now in
       let fits : known.in_ok-lit_len.field-0 ≤ length input =
         grind_qf (held known.require.ensures.value known.in_ok-require.is, known.len.ensures.value) in
@@ -558,14 +558,14 @@ mod _ where
               ∙ ok (rw out1_len at (known.require-3.ensures.value known.borrow-offset_of.new.now)) known.in_ok-require-3.is
               ∙ err known.match_length-len.ensures.value known.in_err-len.is)))
 
-  pub sequences-copy_match-end-requires : needs.sequences-copy_match-end-requires-goal
-  sequences-copy_match-end-requires known =
+  pub sequences_into-copy_match-end-requires : needs.sequences_into-copy_match-end-requires-goal
+  sequences_into-copy_match-end-requires known =
       (known.put_literals-end.ensures.value.1,
        grind_qf (held known.require-2.ensures.value known.in_ok-require-2.is),
        grind_qf (held known.require-3.ensures.value known.in_ok-require-3.is))
 
-  pub sequences-loop-input-preserved : needs.sequences-loop-input-preserved-goal
-  sequences-loop-input-preserved known =
+  pub sequences_into-loop-input-preserved : needs.sequences_into-loop-input-preserved-goal
+  sequences_into-loop-input-preserved known =
       let input = known.borrow-literal_length.new.now in
       let fits : known.in_ok-lit_len.field-0 ≤ length input =
         grind_qf (held known.require.ensures.value known.in_ok-require.is, known.len.ensures.value) in
@@ -615,3 +615,7 @@ decode-returns known = known.decode_with_capacity.ensures.value
 pub decode_with_capacity-returns : needs.decode_with_capacity-returns-goal
 unfolding decode
 decode_with_capacity-returns known = decoded known.sequences.ensures.value
+
+pub decode_into-returns : needs.decode_into-returns-goal
+unfolding decode
+decode_into-returns known = decoded known.sequences_into.ensures.value

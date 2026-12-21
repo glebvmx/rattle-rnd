@@ -1,0 +1,15 @@
+Rattle
+Copyright 2026 Anthropic PBC
+
+This product includes software developed at Anthropic PBC.
+
+Third-party notices are in rattle/NOTICE, antt/NOTICE.md, antt/mathlib/NOTICE.md,
+x86-model/x86/NOTICE (Intel XED, Lean 4, Cephes), x86-model/x86-user/NOTICE (Linux) and
+x86-model/x86-run/NOTICE (SplitMix64), and in the files that those name. Code that is ported from
+other projects lies in the folders named third_party, with its licenses.
+
+rattle-rnd includes modifications to the LZ4 example and adds a reusable window,
+proofs and test drivers. NOTICE.rattle records upstream acknowledgments.
+The LZ4 C reference implementation in benchmark/ uses the BSD 2-Clause
+terms reproduced at the top of lz4_reference.c. See docs/ for the separate
+terms of the upstream format notes and the Linux example.

@@ -1,0 +1,38 @@
+{
+  "text": {
+    "name": "cppreference-doc-en-html",
+    "version": "20170409-2",
+    "sha256": "603e9b7ef33d08b957e287b2b1f429f2338bccf75144f91b7c9e51d3cb6a14e2",
+    "url": "https://deb.debian.org/debian/pool/main/c/cppreference-doc/cppreference-doc-en-html_20170409-2_all.deb"
+  },
+  "numbers": {
+    "name": "cp2k-data",
+    "version": "2025.1-1.1",
+    "sha256": "3ecf090dfc2ad99dd8e4dd875a1a478e8670d178e5681c7595c01602e46d78a7",
+    "url": "https://deb.debian.org/debian/pool/main/c/cp2k/cp2k-data_2025.1-1.1_all.deb"
+  },
+  "elf": {
+    "name": "libllvm19",
+    "version": "1:19.1.7-3+b1",
+    "sha256": "db0d614d61345ca710fb73e75105f1ec6e38898fa7b3aa99fa7eb7d8b0a11d57",
+    "url": "https://deb.debian.org/debian/pool/main/l/llvm-toolchain-19/libllvm19_19.1.7-3+b1_amd64.deb"
+  },
+  "source": {
+    "name": "libboost1.83-dev",
+    "version": "1.83.0-4.2",
+    "sha256": "1f11fc6fb2ffe9378a0f0ebc8f2fd9223fb958b4a40bb9381c67a8857d947ca3",
+    "url": "https://deb.debian.org/debian/pool/main/b/boost1.83/libboost1.83-dev_1.83.0-4.2_amd64.deb"
+  },
+  "binary": {
+    "name": "fonts-noto-extra",
+    "version": "20201225-2",
+    "sha256": "c5e928c74c06dbcb9a19437413d66b40aaa9521847726b74f0e928c9daea43ef",
+    "url": "https://deb.debian.org/debian/pool/main/f/fonts-noto/fonts-noto-extra_20201225-2_all.deb"
+  },
+  "log": {
+    "name": "pageviews",
+    "version": "20240101-120000",
+    "url": "https://dumps.wikimedia.org/other/pageviews/2024/2024-01/pageviews-20240101-120000.gz",
+    "sha256": "e9bc1f43c3acc1622925893c4138504c32224ea83ec3d1b1449babad7df1853b"
+  }
+}

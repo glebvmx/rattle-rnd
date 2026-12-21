@@ -46,9 +46,9 @@ copy_back = record {
           ≡ copy_back_spec now.args.len now.offset now.args.out.old);
 }
 
-abbrev pub sequences : given.sequences-given
-sequences = record {
+abbrev pub sequences_into : given.sequences_into-given
+sequences_into = record {
   loop-input = λ now.
-      Looping next_sequence (take now.end now.out) now.input.now (sequences_spec now.args.bytes.old.now)
-      × now.end ≤ length now.out;
+      Looping next_sequence (take now.end now.out.old) now.input.now (sequences_spec now.args.bytes.old.now)
+      × now.end ≤ length now.out.old;
 }
