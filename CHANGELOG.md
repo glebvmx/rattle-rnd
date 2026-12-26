@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.1.1
+
+Bazel packaging only. The decoder, its proofs and the v0.1.0 programs are unchanged.
+
+- Named the Bazel module `rattle_lz4_block`, so that other projects can depend on `@rattle_lz4_block//:lz4`.
+
 ## v0.1.0
 
 First distribution of the LZ4 decoder. The existing compiler package has its own version and release.
