@@ -6,11 +6,12 @@
 
 ## Quick start
 
-The [v0.1.0 archive](delivery/rattle-rnd-v0.1.0-linux-x86_64.tar.xz) contains the original Linux x86-64-v3 programs and their notices. From the repository root, verify the archive and decode a five-byte literal.
+The [v0.1.0 archive](https://github.com/glebvmx/rattle-rnd/releases/download/v0.1.0/rattle-rnd-v0.1.0-linux-x86_64.tar.xz) contains the original Linux x86-64-v3 programs and their notices. From the repository root, download and verify the archive and decode a five-byte literal.
 
 ```sh
+curl -fLO https://github.com/glebvmx/rattle-rnd/releases/download/v0.1.0/rattle-rnd-v0.1.0-linux-x86_64.tar.xz
 sha256sum -c delivery/SHA256SUMS
-tar -xJf delivery/rattle-rnd-v0.1.0-linux-x86_64.tar.xz
+tar -xJf rattle-rnd-v0.1.0-linux-x86_64.tar.xz
 (cd rattle-rnd-v0.1.0 && sha256sum -c SHA256SUMS)
 printf '\120hello' > hello.block
 ./rattle-rnd-v0.1.0/decompress hello.block hello.txt
@@ -64,7 +65,7 @@ On a Ryzen 9 5900X, one source archive decoded at **4,170 MB/s** using a reused 
 bash ci/check.sh
 ```
 
-This checks source and archive digests and runs the model, binary and reuse suites against existing artifacts. The reference programs use glibc. CI also runs the [proof checks](docs/VERIFICATION.md#checking-a-release) with the [pinned compiler](https://github.com/glebvmx/rattle-rnd/releases/tag/compiler-0.1.0-git3237c1496). The [development notes](docs/DEVELOPMENT.md) cover toolchain setup and the earlier CLI experiments.
+This checks source and archive digests and runs the model, binary and reuse suites against the v0.1.0 programs, which it downloads from the release page. The reference programs use glibc. CI also runs the [proof checks](docs/VERIFICATION.md#checking-a-release) with the [pinned compiler](https://github.com/glebvmx/rattle-rnd/releases/tag/compiler-0.1.0-git3237c1496). The [development notes](docs/DEVELOPMENT.md) cover toolchain setup and the earlier CLI experiments.
 
 ## Credits
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.1.2
+
+The decoder, its proofs and the v0.1.0 programs are unchanged.
+
+- Moved the archive with the v0.1.0 programs from the source tree to the [v0.1.0 release](https://github.com/glebvmx/rattle-rnd/releases/tag/v0.1.0). `ci/check.sh` downloads it and checks its SHA-256 digest.
+
 ## v0.1.1
 
 Bazel packaging only. The decoder, its proofs and the v0.1.0 programs are unchanged.
