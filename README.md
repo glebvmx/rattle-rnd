@@ -97,6 +97,16 @@ On a Ryzen 9 5900X, one source archive decoded at **4,170 MB/s** using a reused 
 
 ## Reproduce the checks
 
+With the [pinned Rattle toolchain](docs/DEVELOPMENT.md#building) set up, run the tests against the **current decoder** and verify the proof digests.
+
+```sh
+bazelisk test --lockfile_mode=error --test_output=errors //ci:decode_test
+bazelisk build --lockfile_mode=error //ci:proofs
+sha256sum --strict --check delivery/proofs.sha256
+```
+
+To check compatibility with the **archived CLI** separately, run
+
 ```sh
 bash ci/check.sh
 ```

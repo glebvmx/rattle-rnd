@@ -1,0 +1,100 @@
+#![dialect(Rust)]
+
+// A long literal run followed by a 16-byte match. The next token starts
+// a new iteration with an 80-byte dictionary and room for the paired path.
+fn prefix() -> Vec<u8> {
+    let mut input = vec![0xfc, 49];
+    input.extend(0u8..64);
+    input.extend_from_slice(&[64, 0]);
+    input
+}
+
+#[test]
+fn preview_every_second_token() {
+    let mut out = vec![0xa5u8; 320];
+    for literals in [0usize, 14] {
+        for first in [18usize, 19] {
+            for token in 0usize..256 {
+                let mut input = prefix();
+                let mut expected: Vec<u8> = (0u8..64).collect();
+                expected.extend(0u8..16);
+
+                // The preview is 3, 4, 17 or 18 bytes past the first token.
+                // The second match starts at the first match's first byte.
+                for (lit, run, offset) in [
+                    (literals, first, 64usize),
+                    (token >> 4, 4 + (token & 15), first + (token >> 4)),
+                ] {
+                    input.push((16 * lit + run - 4) as u8);
+                    if lit == 15 {
+                        input.push(0);
+                    }
+                    for _ in 0..lit {
+                        input.push(0xbb);
+                        expected.push(0xbb);
+                    }
+                    input.extend_from_slice(&[offset as u8, 0]);
+                    if run == 19 {
+                        input.push(0);
+                    }
+                    // Bytewise copying also models the overlapping fallback.
+                    for _ in 0..run {
+                        let byte = expected[expected.len() - offset];
+                        expected.push(byte);
+                    }
+                }
+                input.extend_from_slice(&[0xf0, 70]);
+                input.extend_from_slice(&[0xcc; 85]);
+                expected.extend_from_slice(&[0xcc; 85]);
+                let n = expected.len();
+                assert_eq!(lz4::decode_into(&input, &mut out), Some(n));
+                assert_eq!(&out[..n], &expected[..]);
+            }
+        }
+    }
+}
+
+#[test]
+fn reject_bad_second_offsets_then_reuse() {
+    let mut out = vec![0xa5u8; 320];
+    for distance in [0u8, 113] {
+        let mut input = prefix();
+        // 32 more bytes bring the valid prefix to 112, regardless of capacity.
+        input.extend_from_slice(&[15, 64, 0, 13, 0, distance, 0, 0xf0, 70]);
+        input.extend_from_slice(&[0xcc; 85]);
+        assert_eq!(lz4::decode_into(&input, &mut out), None);
+        assert_eq!(lz4::decode(&input), None);
+        assert_eq!(lz4::decode_with_capacity(&input, 320), None);
+        assert_eq!(lz4::decode_into(b"\x50hello", &mut out), Some(5));
+        assert_eq!(&out[..5], b"hello");
+    }
+}
+
+#[test]
+fn paired_input_and_output_limits() {
+    for tail in [9usize, 10, 11] {
+        let mut input = prefix();
+        let start = input.len();
+        input.push(0xef);
+        input.extend_from_slice(&[b'x'; 14]);
+        input.extend_from_slice(&[64, 0, 13, 15, 32, 0, 12]);
+        input.extend_from_slice(&[(11 - tail) as u8, 8, 0, (tail * 16) as u8]);
+        input.extend_from_slice(&[b'y'; 11][..tail]);
+        assert_eq!(input.len() - start, 26 + tail);
+
+        // Offsets 64, 32 and 8 reference the original bytes at 30, 30 and 53.
+        let mut expected: Vec<u8> = (0u8..64).collect();
+        expected.extend(0u8..16);
+        expected.extend_from_slice(&[b'x'; 14]);
+        expected.extend(30u8..62);
+        expected.extend(30u8..61);
+        expected.extend(53u8..(68 - tail) as u8);
+        expected.extend_from_slice(&[b'y'; 11][..tail]);
+        assert_eq!(expected.len(), 172);
+        for free in [155usize, 156, 157] {
+            let mut out = vec![0xa5u8; 80 + free];
+            assert_eq!(lz4::decode_into(&input, &mut out), Some(expected.len()));
+            assert_eq!(&out[..expected.len()], &expected[..]);
+        }
+    }
+}

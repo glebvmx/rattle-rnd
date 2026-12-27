@@ -32,4 +32,6 @@ The proof is relative to the model and the Rattle and AnTT toolchain. Neither Py
 
 ## Regression tests
 
+`bazelisk test --lockfile_mode=error --test_output=errors //ci:decode_test` runs [native Rattle tests](../ci/src/lib.rt) linked to the checkout's `//:lz4`. They compare decoded bytes with bytewise copies for all 256 second tokens at four positions, reject invalid offsets, reuse a window after failure and exercise the input and output limits. The test crate is separate from the library. Its assertions supplement the AnTT proof.
+
 Run `bash ci/check.sh` from a clean checkout to check the source digests, download the v0.1.0 programs and exercise them. [check_reuse.py](../benchmark/check_reuse.py) covers 5,811 blocks, 110,409 calls of the borrowed API and 85 CLI checks. It tests different initial lengths, fill bytes, reuse after failure, overlaps, extensions and the maximum offset. The paired cases cover every second token at four positions, invalid distances, fallback and both bounds. The model supplies 5,810 answers. The maximum-offset example uses a known prefix and copy.

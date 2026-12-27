@@ -1,6 +1,7 @@
 """Recalculate the public results from saved durations. No decoder executes."""
 import csv
 import json
+from itertools import permutations
 from pathlib import Path
 from random import Random
 from statistics import geometric_mean, median
@@ -34,3 +35,19 @@ for _ in range(10000):
 samples.sort()
 print("ratio, low, high", geometric_mean(map(median, cells.values())),
       samples[250], samples[9749])
+
+# Direct comparison with the published decoder, limited to 64 KiB blocks.
+with (root / "v012-r10.csv").open() as stream:
+    rounds = list(csv.DictReader(stream))
+assert len(rounds) == 36
+ratios = []
+for name in ("source", "numbers", "elf"):
+    rows = [p for p in rounds if p["input"] == name]
+    orders = ["".join(o) for o in permutations("BCT")]
+    assert sorted(p["order"] for p in rows) == sorted(orders * 2)
+    assert all(int(p["bytes"]) == 2**31 for p in rows)
+    speeds = {k: 1000 * 2**31 / median(int(p[k]) for p in rows)
+              for k in ("v012_ns", "r10_ns", "liblz4_ns")}
+    ratios.append(median(int(p["v012_ns"]) / int(p["r10_ns"]) for p in rows))
+    print(name, speeds, "gain %", round(100 * (ratios[-1] - 1), 2))
+print("r10 vs v0.1.2, gain %", round(100 * (geometric_mean(ratios) - 1), 2))

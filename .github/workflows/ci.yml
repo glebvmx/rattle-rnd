@@ -19,7 +19,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Check the release inputs and run the pinned programs
+      - name: Check source hashes and exercise the archived v0.1.0 programs
         run: bash ci/check.sh
 
       - name: Restore the pinned compiler
@@ -38,10 +38,13 @@ jobs:
 
       - name: Check the library proofs and compare proof digests
         run: |
-          bazelisk build //ci:proofs
+          bazelisk build --lockfile_mode=error //ci:proofs
           sha256sum --strict --check delivery/proofs.sha256
+
+      - name: Test the current decoder with Bazel
+        run: bazelisk test --lockfile_mode=error --test_output=errors //ci:decode_test
 
       - name: Check the two driver sources without linking a new verdict
         run: |
-          bazelisk run //decompress:decompress.dev
-          bazelisk run //reuse:reuse.dev
+          bazelisk run --lockfile_mode=error //decompress:decompress.dev
+          bazelisk run --lockfile_mode=error //reuse:reuse.dev
