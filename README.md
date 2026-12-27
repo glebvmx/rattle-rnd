@@ -8,11 +8,11 @@ Supply a **raw LZ4 block**. A framed `.lz4` file needs a frame reader first. Thi
 
 ## Use as a library
 
-Get [`rattle_lz4_block` 0.1.2](https://rattle.onle.gs/m/rattle_lz4_block/) from Rattle on Legs, an unofficial community registry. In your Rattle project's `.bazelrc`, list it first and keep the Bazel Central Registry for other dependencies.
+Get [`rattle_lz4_block` 0.1.2](https://rattle.onle.gs/m/rattle_lz4_block/) from Rattle on Legs, an unofficial community registry. In your Rattle project's `.bazelrc`, list the Bazel Central Registry (BCR) first. Bazel then checks Rattle on Legs for module versions missing from the BCR, including this decoder.
 
 ```text
-common --registry=https://rattle.onle.gs
 common --registry=https://bcr.bazel.build
+common --registry=https://rattle.onle.gs
 ```
 
 Add the decoder to your root `MODULE.bazel`.
@@ -54,7 +54,7 @@ printf '\120hello' > hello.block
 cat hello.txt
 ```
 
-The command prints `hello`, the same five bytes as the library example.
+`decompress` writes the five bytes `hello` to `hello.txt`. The final `cat` command prints them.
 
 ## Pick an output policy
 
