@@ -1,6 +1,6 @@
 # How a block becomes a prefix
 
-A block has two cursors. The input cursor points at the next unread byte. The output cursor `end` counts valid bytes in an initialized vector. Only `out[..end]` is the dictionary. The [loop](../src/lib.rt#L288) sets `end = 0` at the beginning of every call.
+A block has two cursors. The input cursor points at the next unread byte. The output cursor `end` counts valid bytes in an initialized vector. Only `out[..end]` is the dictionary. The [loop](../src/lib.rt#L356) sets `end = 0` at the beginning of every call.
 
 ```mermaid
 flowchart TD
@@ -20,6 +20,12 @@ flowchart TD
 ```
 
 Missing bytes and invalid length encodings also return `None`. Each loop iteration consumes a token. The last sequence ends after its literal run. The [parser](../specs/Parser.antt) and [block model](../specs/Lz4.antt) specify what each step consumes.
+
+## Two short sequences in one iteration
+
+The [decoder](../src/lib.rt#L364) can share a bounds check across two sequences. Each can have up to 14 literals and a match of 4 to 32 bytes that fits within its distance. The offset must point into the logical prefix after those literals. The input needs 36 readable bytes including the first token, enough for two tokens, 28 literals, two offsets and two single-byte match extensions. The window needs room for 92 output bytes and 64 bytes of slack.
+
+The decoder reads the second token on a private cursor before writing the first sequence. It checks the second offset against the prefix **after** the first copy, so the second match can use the new bytes. If the second sequence needs the general parser, its token remains unread on the main cursor. If the first probe fails, parsing resumes just after the first token with the window unchanged.
 
 ## Overlap
 
@@ -44,7 +50,7 @@ index    0                 end          n             n + 64
 
 Here n is the eventual output length. A short literal run can write 16 bytes when the input actually contains that many readable bytes. Only its declared length advances the cursor. Wide match copies obey the same prefix rule. No extra input padding is assumed.
 
-[make_room](../src/lib.rt#L225) checks addition before growth, preserves the existing prefix and provides space for the run and 64 bytes of slack. Its growth calculation checks a further margin of 128 bytes beyond the new end. If the calculation cannot be represented, the decoder falls back to exact append operations. See [verification](VERIFICATION.md) for the invariant.
+[make_room](../src/lib.rt#L229) checks addition before growth, preserves the existing prefix and provides space for the run and 64 bytes of slack. Its growth calculation checks a further margin of 128 bytes beyond the new end. If the calculation cannot be represented, the decoder falls back to exact append operations. See [verification](VERIFICATION.md) for the invariant.
 
 ## Window lifetime
 

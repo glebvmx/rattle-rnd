@@ -1,6 +1,6 @@
 # Where the time went
 
-These experiments answer two different questions. The first compares buffer policies within the released implementation. The second evaluates an experimental decoder against native liblz4 on independent data.
+These experiments cover buffer policies, an early comparison with liblz4 and a direct comparison of the paired decoder with v0.1.2 on independent data.
 
 ## Reusing a window in r1
 
@@ -36,3 +36,17 @@ For each pair the rate ratio is C time divided by Rattle time. Take a median wit
 The six families have equal weights. This interval describes the selected families and the observed variation on this processor. It cannot predict other hardware, compilers or application workloads. The raw corpora and experimental binaries are outside this distribution.
 
 The [earlier CLI measurements](DEVELOPMENT.md#how-fast-it-is) use a different machine and best-of-nine process timings. Keep these experiments separate.
+
+## Paired decoding vs v0.1.2
+
+On one core of a Ryzen 9 5900X, the paired decoder (r10) was **18.15% faster** than [v0.1.2](https://github.com/glebvmx/rattle-rnd/tree/v0.1.2) across the three inputs below. It won all 36 paired rounds. These results apply to the selected 64 KiB blocks. They do not measure the CLI or predict a speedup for other block sizes.
+
+| Input | v0.1.2 MB/s | r10 MB/s | liblz4 MB/s | r10 vs v0.1.2 |
+| --- | ---: | ---: | ---: | ---: |
+| Boost headers | 4,645 | 5,147 | 6,068 | +10.81% |
+| CP2K parameters | 2,406 | 3,083 | 3,191 | +28.14% |
+| LLVM ELF | 3,168 | 3,680 | 4,259 | +16.16% |
+
+Both Rattle decoders used the same whole-program O3 timing driver, compiler (3237c1496) and reusable output window. The baseline used the tag's sources and matched all three proof digests. The C reference was liblz4 1.12.0. Each input comprised 1,024 independent blocks from the [control set](measurements/control.jsonl). The drivers checked every byte before timing, then checked lengths and summed the first and last byte of each output during timing.
+
+After two warmups, each round timed 32 passes per decoder (2 GiB of output). All six execution orders occurred twice per input. In the [raw timings](measurements/v012-r10.csv), B denotes v0.1.2, T denotes r10 and C denotes liblz4. Compute MB/s as 1,000 times bytes divided by median nanoseconds. For relative speed, take the median of the paired time ratios within each input, then the geometric mean across the three inputs. The [analysis script](measurements/analyze.py) also recalculates the earlier experiments.

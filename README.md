@@ -42,7 +42,7 @@ The high nibble of `0x50` announces five literal bytes. For other inputs, handle
 
 ## Quick start
 
-The `0.1.2` release contains source only. The [v0.1.0 archive](https://github.com/glebvmx/rattle-rnd/releases/download/v0.1.0/rattle-rnd-v0.1.0-linux-x86_64.tar.xz) contains the original Linux x86-64-v3 programs and their notices. From the repository root, download and verify the archive and decode a five-byte literal.
+The Bazel module contains source only. The [v0.1.0 archive](https://github.com/glebvmx/rattle-rnd/releases/download/v0.1.0/rattle-rnd-v0.1.0-linux-x86_64.tar.xz) contains the original Linux x86-64-v3 programs and their notices. From the repository root, download and verify the archive and decode a five-byte literal.
 
 ```sh
 curl -fLO https://github.com/glebvmx/rattle-rnd/releases/download/v0.1.0/rattle-rnd-v0.1.0-linux-x86_64.tar.xz
@@ -96,6 +96,16 @@ The [decoder](src/lib.rt) agrees with the [block model](specs/Lz4.antt). For a f
 On a Ryzen 9 5900X, one source archive decoded at **4,170 MB/s** using a reused window and **2,911 MB/s** using the size hint. The 43.24% difference includes allocation and page costs. The [measurements](docs/BENCHMARKS.md) separate explicit clearing, other corpora and a later comparison with liblz4.
 
 ## Reproduce the checks
+
+With the [pinned Rattle toolchain](docs/DEVELOPMENT.md#building) set up, run the tests against the **current decoder** and verify the proof digests.
+
+```sh
+bazelisk test --lockfile_mode=error --test_output=errors //ci:decode_test
+bazelisk build --lockfile_mode=error //ci:proofs
+sha256sum --strict --check delivery/proofs.sha256
+```
+
+To check compatibility with the **archived CLI** separately, run
 
 ```sh
 bash ci/check.sh

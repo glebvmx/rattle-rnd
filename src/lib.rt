@@ -22,6 +22,8 @@
 
 use core::slice::{chunk_at_mut, copy_chunk_at};
 
+ghost { from std.Option use some };
+ghost { from std.Logic use ◌⊎◌ };
 ghost { use Rattle.lz4.specs.Lz4 as twin };
 ghost { use Rattle.lz4.specs.Parser as parse };
 ghost { from Rattle.lz4.specs.Parser use ◌leaving◌ };
@@ -44,7 +46,8 @@ fn require(holds: bool) -> Option<()>
 /// It takes the first byte of its input.
 #[inline(always)]
 fn next(bytes: &mut &[u8]) -> Option<u8>
-    ensures { result leaving bytes.new.now ≡ parse.next bytes.old.now }
+    ensures value { result leaving bytes.new.now ≡ parse.next bytes.old.now }
+    ensures budget { length bytes.old.now ≤ length bytes.new.now + 1 }
 {
     let [byte, rest @ ..] = *bytes else {
         return None;
@@ -117,7 +120,8 @@ fn match_length(token: u8, bytes: &mut &[u8]) -> Option<usize>
 /// The offset of a match: two bytes, the low one first.
 #[inline(always)]
 fn offset_of(bytes: &mut &[u8]) -> Option<usize>
-    ensures { result leaving bytes.new.now ≡ twin.offset_of bytes.old.now }
+    ensures value { result leaving bytes.new.now ≡ twin.offset_of bytes.old.now }
+    ensures budget { length bytes.old.now ≤ length bytes.new.now + 2 }
 {
     let low = next(bytes)?;
     let high = next(bytes)?;
@@ -284,6 +288,70 @@ fn copy_match(out: &mut Vec<u8>, end: usize, len: usize, offset: usize) -> usize
     }
 }
 
+/// On success this probe consumes exactly the bytes of match_length.
+/// A miss discards the private cursor. Never scan a chain of extensions.
+#[inline(always)]
+fn direct_length(token: u8, bytes: &mut &[u8]) -> Option<usize>
+    ensures value { (n : ℕ) → result ≡ some n → result leaving bytes.new.now ≡ twin.match_length token bytes.old.now }
+    ensures budget { length bytes.old.now ≤ length bytes.new.now + 1 }
+{
+    let low = match_field(token);
+    if low != 15 {
+        return Some(low + MIN_MATCH);
+    }
+    let extra = next(bytes)?;
+    if extra > 13 {
+        return None;
+    }
+    Some(19 + extra as usize)
+}
+
+/// Store one short, non-overlapping sequence. The 32-byte snapshot is
+/// taken after the literals, even when the match starts in those literals.
+#[inline(always)]
+fn write_short(out: &mut [u8], end: usize, whole: &[u8], lit: usize, run: usize, d: usize) -> usize
+    requires input { 16 ≤ length whole.now × lit ≤ 14 }
+    requires output { end + 96 ≤ length out.old }
+    requires direct { run ≤ 32 × run ≤ d × d ≤ end + lit }
+    ensures end { result ≡ end + lit + run }
+    ensures written { take result out.new ≡ twin.copy_back run d (take end out.old ++ take lit whole.now) }
+{
+    let chunk: [u8; 16] = copy_chunk_at(whole, 0);
+    *chunk_at_mut(out, end) = chunk;
+    copy_short(out, end + lit, run, d)
+}
+
+/// Try the second sequence against the prefix produced by the first.
+/// On a miss leave the second token and the entire window untouched.
+#[inline(always)]
+fn follow<'a>(bytes: &mut &'a [u8], ahead: Option<u8>, input: &'a [u8], out: &mut [u8], end: usize) -> usize
+    requires preview { ahead leaving input.now ≡ parse.next bytes.old.now }
+    requires input { 17 ≤ length input.now }
+    requires room { end + 96 ≤ length out.old }
+    ensures bound { result ≤ length out.new }
+    ensures step {
+        (result ≡ end × bytes.new.now ≡ bytes.old.now × out.new ≡ out.old)
+        ⊎ (twin.next_sequence (take end out.old) bytes.old.now ≡
+            some (parse.again (take result out.new), bytes.new.now))
+    }
+{
+    if let Some(token) = ahead {
+        let lit = literal_field(token);
+        if lit < 15 {
+            let (_, mut probe) = input.split_at(lit);
+            if let Some(d) = offset_of(&mut probe) {
+                if let Some(run) = direct_length(token, &mut probe) {
+                    if run >= 4 && run <= 32 && run <= d && d <= end + lit {
+                        *bytes = probe;
+                        return write_short(out, end, input, lit, run, d);
+                    }
+                }
+            }
+        }
+    }
+    end
+}
+
 /// Decode one independent block. Only the first end bytes are a dictionary.
 fn sequences_into(bytes: &mut &[u8], out: &mut Vec<u8>) -> Option<usize>
     ensures value { view result out.new leaving bytes.new.now ≡ twin.sequences bytes.old.now }
@@ -293,6 +361,30 @@ fn sequences_into(bytes: &mut &[u8], out: &mut Vec<u8>) -> Option<usize>
     let mut input: &[u8] = *bytes;
     loop {
         let token = next(&mut input)?;
+        // Probe only a private cursor. On a miss the general parser starts
+        // just after the same token, with both input and window untouched.
+        // One token is consumed. Two steps need at most 2 * 18 input
+        // bytes and 2 * (14 + 32) output bytes plus 64 bytes of slack.
+        if input.len() >= 35 && out.len() - end >= 156 && end <= usize::MAX - 206 {
+            let lit = literal_field(token);
+            if lit < 15 {
+                let (_, mut probe) = input.split_at(lit);
+                if let Some(d) = offset_of(&mut probe) {
+                    if let Some(run) = direct_length(token, &mut probe) {
+                        if run >= 4 && run <= 32 && run <= d && d <= end + lit {
+                            // Look ahead on a private cursor before the first copy.
+                            // Keep probe on the second token until follow commits.
+                            let mut tail = probe;
+                            let ahead = next(&mut tail);
+                            end = write_short(out, end, input, lit, run, d);
+                            end = follow(&mut probe, ahead, tail, out, end);
+                            input = probe;
+                            continue;
+                        }
+                    }
+                }
+            }
+        }
         let lit_len = literal_length(token, &mut input)?;
         require(lit_len <= input.len())?;
         let whole = input;

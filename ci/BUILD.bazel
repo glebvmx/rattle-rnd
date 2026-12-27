@@ -1,6 +1,24 @@
+load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
 load(":check.bzl", "check_library")
 
 check_library(
     name = "proofs",
     library = "//:lz4",
+)
+
+rattle_library(
+    name = "decode_cases",
+    testonly = True,
+    deps = [
+        "//:lz4",
+        "@rattle//library/std",
+    ],
+)
+
+rattle_test(
+    name = "decode_test",
+    size = "small",
+    testonly = True,
+    crate = ":decode_cases",
+    o3 = True,
 )

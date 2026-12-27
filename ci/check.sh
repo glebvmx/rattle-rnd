@@ -5,7 +5,7 @@ sha256sum --strict --check delivery/inputs.sha256
 # Also catch newly added files that would change the crate's source set.
 diff -u <(awk '{print $2}' delivery/inputs.sha256 | LC_ALL=C sort) \
     <(git ls-files -- .bazelignore .bazelrc .bazelversion .gitignore BUILD.bazel MODULE.bazel MODULE.bazel.lock \
-        src specs proofs lemmas decompress reuse 'benchmark/lz4*.c' 'benchmark/lz4*.h' | LC_ALL=C sort)
+        src specs proofs lemmas decompress reuse ci/BUILD.bazel ci/check.bzl ci/src ci/proofs 'benchmark/lz4*.c' 'benchmark/lz4*.h' | LC_ALL=C sort)
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
 # The v0.1.0 programs are a release asset. They aren't part of the source tree.
