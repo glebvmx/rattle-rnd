@@ -2,11 +2,47 @@
 
 **An LZ4 block decoder in [Rattle](https://github.com/anthropics/rattle) with machine-checked AnTT proofs.** Decode one independent block at a time or reuse a caller-owned output window across blocks.
 
-[Quick start](#quick-start) · [API](docs/API.md) · [Architecture](docs/ARCHITECTURE.md) · [Proofs](docs/VERIFICATION.md) · [Measurements](docs/BENCHMARKS.md) · [Changes](CHANGELOG.md)
+[Use as a library](#use-as-a-library) · [Try the CLI](#quick-start) · [API](docs/API.md) · [Architecture](docs/ARCHITECTURE.md) · [Proofs](docs/VERIFICATION.md) · [Measurements](docs/BENCHMARKS.md) · [Changes](CHANGELOG.md)
+
+Supply a **raw LZ4 block**. A framed `.lz4` file needs a frame reader first. This research implementation has no output quota. Use bounded, trusted inputs.
+
+## Use as a library
+
+Get [`rattle_lz4_block` 0.1.2](https://rattle.onle.gs/m/rattle_lz4_block/) from Rattle on Legs, an unofficial community registry. In your Rattle project's `.bazelrc`, list it first and keep the Bazel Central Registry for other dependencies.
+
+```text
+common --registry=https://rattle.onle.gs
+common --registry=https://bcr.bazel.build
+```
+
+Add the decoder to your root `MODULE.bazel`.
+
+```starlark
+bazel_dep(name = "rattle_lz4_block", version = "0.1.2")
+```
+
+Keep your [local Rattle override](https://rattle.onle.gs/add/#rattle-override) in the same file. Bazel ignores overrides in dependencies. If your project needs an override, point `path` at the directory containing `MODULE.bazel` in your configured Rattle checkout.
+
+```starlark
+bazel_dep(name = "rattle")
+local_path_override(
+    module_name = "rattle",
+    path = "../rattle/rattle",
+)
+```
+
+Add `"@rattle_lz4_block//:lz4"` to your target's `deps` in `BUILD.bazel`. The crate name in your code is `lz4`. This snippet decodes one block in a [Rust-dialect Rattle program](decompress/src/main.rt).
+
+```rust
+let bytes = lz4::decode(b"\x50hello").unwrap();
+assert_eq!(&bytes[..], b"hello");
+```
+
+The high nibble of `0x50` announces five literal bytes. For other inputs, handle `None` if the decoder rejects the block. See [output policies](#pick-an-output-policy) for repeated calls.
 
 ## Quick start
 
-The [v0.1.0 archive](https://github.com/glebvmx/rattle-rnd/releases/download/v0.1.0/rattle-rnd-v0.1.0-linux-x86_64.tar.xz) contains the original Linux x86-64-v3 programs and their notices. From the repository root, download and verify the archive and decode a five-byte literal.
+The `0.1.2` release contains source only. The [v0.1.0 archive](https://github.com/glebvmx/rattle-rnd/releases/download/v0.1.0/rattle-rnd-v0.1.0-linux-x86_64.tar.xz) contains the original Linux x86-64-v3 programs and their notices. From the repository root, download and verify the archive and decode a five-byte literal.
 
 ```sh
 curl -fLO https://github.com/glebvmx/rattle-rnd/releases/download/v0.1.0/rattle-rnd-v0.1.0-linux-x86_64.tar.xz
@@ -18,7 +54,7 @@ printf '\120hello' > hello.block
 cat hello.txt
 ```
 
-The first byte is 0x50. Its high nibble announces five literals. The input ends after those bytes. Supply a **raw LZ4 block**. A framed `.lz4` file needs a frame reader first. This research implementation has no output quota. Use bounded, trusted inputs.
+The command prints `hello`, the same five bytes as the library example.
 
 ## Pick an output policy
 
@@ -68,5 +104,7 @@ bash ci/check.sh
 This checks source and archive digests and runs the model, binary and reuse suites against the v0.1.0 programs, which it downloads from the release page. The reference programs use glibc. CI also runs the [proof checks](docs/VERIFICATION.md#checking-a-release) with the [pinned compiler](https://github.com/glebvmx/rattle-rnd/releases/tag/compiler-0.1.0-git3237c1496). The [development notes](docs/DEVELOPMENT.md) cover toolchain setup and the earlier CLI experiments.
 
 ## Credits
+
+Thanks to [papaonlegs](https://github.com/papaonlegs) for packaging the Bazel module, independently testing it in a clean project and [listing it on Rattle on Legs](https://github.com/glebvmx/rattle-rnd/issues/9#issuecomment-8098611604).
 
 The original example and toolchain come from [Anthropic Rattle](https://github.com/anthropics/rattle/tree/3237c1496bb7566637d2bacf51c67d8c984d4e56). See [LICENSE](LICENSE), [NOTICE](NOTICE), [Rattle notices](NOTICE.rattle), the [LZ4 reference source](benchmark/lz4_reference.c) and the [block format](docs/lz4_Block_format.md) for attribution and applicable terms.
