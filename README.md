@@ -42,7 +42,7 @@ The high nibble of `0x50` announces five literal bytes. For other inputs, handle
 
 ## Quick start
 
-The `0.1.2` release contains source only. The [v0.1.0 archive](https://github.com/glebvmx/rattle-rnd/releases/download/v0.1.0/rattle-rnd-v0.1.0-linux-x86_64.tar.xz) contains the original Linux x86-64-v3 programs and their notices. From the repository root, download and verify the archive and decode a five-byte literal.
+The Bazel module contains source only. The [v0.1.0 archive](https://github.com/glebvmx/rattle-rnd/releases/download/v0.1.0/rattle-rnd-v0.1.0-linux-x86_64.tar.xz) contains the original Linux x86-64-v3 programs and their notices. From the repository root, download and verify the archive and decode a five-byte literal.
 
 ```sh
 curl -fLO https://github.com/glebvmx/rattle-rnd/releases/download/v0.1.0/rattle-rnd-v0.1.0-linux-x86_64.tar.xz

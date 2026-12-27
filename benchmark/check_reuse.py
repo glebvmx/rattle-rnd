@@ -48,6 +48,33 @@ def examples(rng):
     return blocks
 
 
+def paired_sequences():
+    # Start from an 80-byte dictionary. The long literal run forces the
+    # first sequence through the general parser.
+    prefix = sequence(bytes(range(64)), 16, 64)
+    tail = sequence(b"!" * 85)
+    for literals in (b"", b"a" * 14):
+        for length in (18, 19):
+            # The second token is 3, 4, 17 or 18 bytes past the first.
+            first = sequence(literals, length, 64)
+            for token in range(256):
+                n = token >> 4
+                second = sequence(b"b" * n, 4 + (token & 15), length + n)
+                yield prefix + first + second + tail
+
+    # The second offset may reach the start of the 112-byte prefix.
+    # Overlap and a long extension require fallback. Zero and 113 fail.
+    first = sequence(b"", 32, 64)
+    for length, offset in ((32, 32), (32, 112), (32, 31), (33, 64), (32, 0), (32, 113)):
+        yield prefix + first + sequence(b"", length, offset) + tail
+
+    # Exactly 35, 36 and 37 bytes left. Each suffix produces 92 bytes,
+    # so the driver's n+63/64/65 windows leave 155/156/157 bytes free.
+    for n in (9, 10, 11):
+        yield (prefix + sequence(b"x" * 14, 32, 64) + sequence(b"", 31, 32)
+               + sequence(b"", 15 - n, 8) + sequence(b"y" * n))
+
+
 def check_cli(src, out, expected):
     for args in ([], ["0"], ["1"], ["4096"], ["bad"]):
         out.unlink(missing_ok=True)
@@ -65,6 +92,8 @@ def main():
     targeted = len(blocks)
     blocks.extend(bytes([i]) for i in range(256))
     blocks.extend(rng.randbytes(rng.randrange(65)) for _ in range(4096))
+
+    blocks.extend(paired_sequences())
 
     # The maximum offset needs a longer prefix than the recursive model handles.
     prefix = rng.randbytes(65535)
