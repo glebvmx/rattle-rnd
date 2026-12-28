@@ -1,4 +1,4 @@
-# rattle-rnd
+# rattle_lz4_block
 
 **An LZ4 block decoder in [Rattle](https://github.com/anthropics/rattle) with machine-checked AnTT proofs.** Decode one independent block at a time or reuse a caller-owned output window across blocks.
 
@@ -12,11 +12,11 @@ Supply a **raw LZ4 block**. A framed `.lz4` file needs a frame reader first. Thi
 
 For **0.1.5**, download the [source archive](https://github.com/glebvmx/rattle-rnd/releases/download/v0.1.5/rattle_lz4_block-0.1.5.tar.gz) and verify its SHA-256 against the [release notes](https://github.com/glebvmx/rattle-rnd/releases/tag/v0.1.5). If [Rattle on Legs](https://rattle.onle.gs/m/rattle_lz4_block/) does not list this version yet, extract the archive and use a [local override](docs/API.md#using-a-local-copy).
 
-To resolve published modules, list the Bazel Central Registry first in your project's `.bazelrc`. Bazel will then look up missing modules in Rattle on Legs.
+In your project's `.bazelrc`, put [Rattle on Legs](https://rattle.onle.gs/) first. Bazel checks it for the decoder and falls back to the Bazel Central Registry for dependencies such as `rules_cc`.
 
 ```text
-common --registry=https://bcr.bazel.build
 common --registry=https://rattle.onle.gs
+common --registry=https://bcr.bazel.build
 ```
 
 In your root `MODULE.bazel`, select the decoder version. Use this line with the local override until 0.1.5 is listed.
