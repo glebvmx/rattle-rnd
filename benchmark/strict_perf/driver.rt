@@ -1,3 +1,6 @@
+// Copyright 2026 Gleb Orlioglo (glebvmx)
+// SPDX-License-Identifier: Apache-2.0
+
 // Each record has its original length and compressed length as little-endian
 // u32s, then that many compressed bytes. All benchmark records have equal n.
 #![dialect(Rust)]

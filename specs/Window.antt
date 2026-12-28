@@ -1,11 +1,14 @@
+-- Copyright 2026 Gleb Orlioglo (glebvmx)
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
+-- rattle-rnd adapted the window operations and proofs below for LZ4.
 
 -- The output window: one list written over a part of another, and a match's copy.
 --
 -- Adapted from the zlib example of Rattle: examples/zlib/lemmas/specs/Paste.antt,
 -- examples/zlib/lemmas/specs/Base/Lists.antt,
--- examples/zlib/common/proofs/Lemmas/Output.antt and examples/zlib/bytes/proofs/Words.antt.
+-- examples/zlib/common/proofs/Lemmas/Output.antt,
+-- examples/zlib/common/proofs/Invariants/Output.antt and examples/zlib/bytes/proofs/Words.antt.
 
 from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
 from Rattle.lz4.specs.Lz4 use copy_back

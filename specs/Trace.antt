@@ -1,3 +1,4 @@
+-- Copyright 2026 Gleb Orlioglo (glebvmx)
 -- SPDX-License-Identifier: Apache-2.0
 
 -- A complete parse keeps each sequence, newest match first. This is a

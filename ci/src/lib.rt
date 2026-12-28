@@ -1,4 +1,6 @@
 #![dialect(Rust)]
+// Copyright 2026 Gleb Orlioglo (glebvmx)
+// SPDX-License-Identifier: Apache-2.0
 
 // A long literal run followed by a 16-byte match. The next token starts
 // a new iteration with an 80-byte dictionary and room for the paired path.

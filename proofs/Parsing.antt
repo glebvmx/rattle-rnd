@@ -1,5 +1,6 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
+-- rattle-rnd changed the parser import to Rattle.lz4.specs.Parser.
 
 -- Following a parser one call at a time.
 

@@ -1,5 +1,8 @@
+// Copyright 2026 Gleb Orlioglo (glebvmx)
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apache-2.0 AND Zlib
+// rattle-rnd implements LZ4 using adapted Rattle parser and copy helpers.
+// The three functions marked below include zlib-ng code. See LICENSES/Zlib.txt.
 
 //! The LZ4 block format: what a block decodes to.
 //!
@@ -152,6 +155,12 @@ fn put(target: &mut [u8], at: usize, source: &[u8])
         .0
         .copy_from_slice(source);
 }
+
+// copy_short, copy and repeat derive from Rattle's zlib-ng output.rt.
+// chunkset_tpl.h -- inline functions to copy small data chunks.
+// For conditions of distribution and use, see copyright notice in zlib.h
+// Modified by Anthropic, 2026-12-14
+// Modified by rattle-rnd for LZ4 contracts and private visibility.
 
 /// A match that one copy covers.
 #[inline(always)]

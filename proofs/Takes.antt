@@ -1,5 +1,7 @@
+-- Copyright 2026 Gleb Orlioglo (glebvmx)
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
+-- rattle-rnd adapted the zlib parser progress lemmas to LZ4 sequences.
 
 -- Each turn of each loop takes some input.
 

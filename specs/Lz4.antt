@@ -1,5 +1,7 @@
+-- Copyright 2026 Gleb Orlioglo (glebvmx)
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
+-- LZ4 model by Gleb Orlioglo. The project adapted copy_back from Rattle’s Deflate model.
 
 -- The LZ4 block format, as a mathematical model.
 --
