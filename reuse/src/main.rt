@@ -56,8 +56,13 @@ fn cases(args: &[String], strict: bool) {
 
 fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
-    if args[0] == "check" || args[0] == "check-strict" {
-        return cases(&args[1..], args[0] == "check-strict");
+    if args[0] == "check" {
+        // Existing commands have one subcommand and pairs of paths. The
+        // extra flag keeps every filename available to the timing driver.
+        if args.len() % 2 == 0 && args[1] == "--strict" {
+            return cases(&args[2..], true);
+        }
+        return cases(&args[1..], false);
     }
     let block = fs::read(&args[0]).unwrap();
     let expected = fs::read(&args[1]).unwrap();

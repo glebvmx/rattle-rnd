@@ -99,7 +99,7 @@ def valid_end(block, size):
 def check_reference(folder):
     """Only use liblz4 as an oracle for blocks it compressed itself."""
     rng = Random(1413)
-    cmd = [REUSE, "check-strict"]
+    cmd = [REUSE, "check", "--strict"]
     for i in range(64):
         n = rng.randrange(1, 8193)
         unit = rng.randbytes(n if i % 2 else rng.randrange(1, 65))
@@ -149,7 +149,7 @@ def main():
         # Use short relative paths and bound the argument list for each process.
         for start in range(0, len(blocks), 128):
             cmd = [REUSE, "check"]
-            strict = [REUSE, "check-strict"]
+            strict = [REUSE, "check", "--strict"]
             for i, block in enumerate(blocks[start:start + 128], start):
                 src, ref = folder / f"{i}.in", folder / f"{i}.ref"
                 src.write_bytes(block)

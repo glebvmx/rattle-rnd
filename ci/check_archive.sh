@@ -9,7 +9,13 @@ fi
 rattle=$(realpath "$(dirname "$0")/../vendor/rattle")
 test -f "$rattle/MODULE.bazel"
 work=$(mktemp -d)
-trap 'rm -rf -- "$work"' EXIT
+cleanup() {
+    # Bazel seals output directories, including the AnTT caches. Leave
+    # symlink targets and the files themselves untouched.
+    find "$work" -type d -exec chmod u+w {} +
+    rm -rf -- "$work"
+}
+trap cleanup EXIT
 cp -- "$1" "$work/source.tar.gz"
 cd "$work"
 printf '%s  source.tar.gz\n' "$2" | sha256sum --strict --check -
