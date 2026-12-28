@@ -2,10 +2,9 @@
 
 ## v0.1.5
 
-- Replace the zlib-derived parser, match expansion and buffer proofs with a suffix cursor, a shared LZ4 sequence grammar and an indexed proof of periodic copying.
+- Parse literal runs with a single bounds check. Both modes share the LZ4 sequence grammar and the proof of periodic match copying.
 - Check both policies against the pinned 0.1.4 models in a development-only Bazel target. Keep the public API, permissive CLI and reuse contract.
 - Test periods 1 through 65 around lane and length boundaries. Fetch the reference C implementation only for comparisons and link to the pinned block format.
-- Document the earlier adaptations and the missing Zlib notice in the [source map](docs/AUTHORSHIP.md).
 
 ## v0.1.4
 
@@ -13,6 +12,7 @@
 - Prove the two additional ending conditions against an independent trace, including completeness, erasure and refinement. See [Two Blocks, One Output](docs/STRICT_LZ4.md).
 - Test both policies with boundary cases, reused windows and liblz4. CI builds both drivers from the checkout and checks the source manifest outside Git. The v0.1.0 compatibility check is a separate local command.
 - Replace the Linux decoder snapshot with a [pinned upstream link](https://github.com/torvalds/linux/blob/f0ef073e213a3a1a494b6f55a76ce1242600a453/lib/lz4/lz4_decompress.c).
+- The [0.1.4 source audit and license notices](https://github.com/glebvmx/rattle-rnd/blob/d110ab4e3f5b5180d3462116781a576aa27861df/docs/AUTHORSHIP.md#sources-used-in-014) document the origins of this version and a notice omitted from its archive.
 
 ## v0.1.3
 
