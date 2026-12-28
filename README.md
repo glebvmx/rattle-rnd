@@ -10,7 +10,7 @@ Supply a **raw LZ4 block**. A framed `.lz4` file needs a frame reader first. Thi
 
 ## Use as a library
 
-For **0.1.5**, use the [source tree](https://github.com/glebvmx/rattle-rnd/tree/5fdfae7de9def70c0ff9131015d52b8feb4e4057) or look for `rattle_lz4_block-0.1.5.tar.gz` in [GitHub Releases](https://github.com/glebvmx/rattle-rnd/releases). Check which versions [Rattle on Legs](https://rattle.onle.gs/m/rattle_lz4_block/) lists. If the version you need is missing, use a [local override](docs/API.md#using-a-local-copy) in your project.
+For **0.1.5**, download the [source archive](https://github.com/glebvmx/rattle-rnd/releases/download/v0.1.5/rattle_lz4_block-0.1.5.tar.gz) and verify its SHA-256 against the [release notes](https://github.com/glebvmx/rattle-rnd/releases/tag/v0.1.5). If [Rattle on Legs](https://rattle.onle.gs/m/rattle_lz4_block/) does not list this version yet, extract the archive and use a [local override](docs/API.md#using-a-local-copy).
 
 To resolve published modules, list the Bazel Central Registry first in your project's `.bazelrc`. Bazel will then look up missing modules in Rattle on Legs.
 
