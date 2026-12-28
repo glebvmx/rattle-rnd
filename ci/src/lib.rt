@@ -49,6 +49,9 @@ fn preview_every_second_token() {
                 let n = expected.len();
                 assert_eq!(lz4::decode_into(&input, &mut out), Some(n));
                 assert_eq!(&out[..n], &expected[..]);
+                out.fill(0xa5);
+                assert_eq!(lz4::decode_strict_into(&input, &mut out), Some(n));
+                assert_eq!(&out[..n], &expected[..]);
             }
         }
     }
@@ -66,6 +69,9 @@ fn reject_bad_second_offsets_then_reuse() {
         assert_eq!(lz4::decode(&input), None);
         assert_eq!(lz4::decode_with_capacity(&input, 320), None);
         assert_eq!(lz4::decode_into(b"\x50hello", &mut out), Some(5));
+        assert_eq!(&out[..5], b"hello");
+        assert_eq!(lz4::decode_strict_into(&input, &mut out), None);
+        assert_eq!(lz4::decode_strict_into(b"\x50hello", &mut out), Some(5));
         assert_eq!(&out[..5], b"hello");
     }
 }
@@ -95,6 +101,125 @@ fn paired_input_and_output_limits() {
             let mut out = vec![0xa5u8; 80 + free];
             assert_eq!(lz4::decode_into(&input, &mut out), Some(expected.len()));
             assert_eq!(&out[..expected.len()], &expected[..]);
+            let mut out = vec![0xa5u8; 80 + free];
+            assert_eq!(lz4::decode_strict_into(&input, &mut out), Some(expected.len()));
+            assert_eq!(&out[..expected.len()], &expected[..]);
+        }
+    }
+}
+
+// Check both policies on the same bytes. Never inspect a failed output.
+fn modes(input: &[u8], value: Option<&[u8]>, conforming: bool, out: &mut Vec<u8>) {
+    let strict = if conforming { value } else { None };
+    assert_eq!(lz4::decode(input).as_deref(), value);
+    assert_eq!(lz4::decode_strict(input).as_deref(), strict);
+    for cap in [0usize, 1, 256] {
+        assert_eq!(lz4::decode_with_capacity(input, cap).as_deref(), value);
+        assert_eq!(lz4::decode_strict_with_capacity(input, cap).as_deref(), strict);
+    }
+    let mut basic = Vec::new();
+    assert_eq!(lz4::decode_into(input, &mut basic), value.map(|v| v.len()));
+    if let Some(bytes) = value {
+        assert_eq!(&basic[..bytes.len()], bytes);
+    }
+    assert_eq!(lz4::decode_strict_into(input, out), strict.map(|v| v.len()));
+    if let Some(bytes) = strict {
+        assert_eq!(&out[..bytes.len()], bytes);
+    }
+}
+
+#[test]
+fn strict_last_match_boundary() {
+    let mut out = vec![0xa5u8; 320];
+    let good = b"\x13A\x01\x00\x50BCDEF";
+    let too_late = b"\x22AA\x01\x00\x50BCDEF";
+    let same = &b"AAAAAAAABCDEF"[..];
+    // The same decoded bytes, but the last match starts at 1 and 2.
+    modes(good, Some(same), true, &mut out);
+    modes(too_late, Some(same), false, &mut out);
+    assert_eq!(lz4::decode_strict_into(good, &mut out), Some(13));
+    assert_eq!(&out[..13], same);
+
+    // Exactly 12 bytes from the last match, but only four final literals.
+    modes(b"\x14A\x01\x00\x40BCDE", Some(&b"AAAAAAAAABCDE"[..]), false, &mut out);
+    modes(b"\x10A\x01\x00\x00", Some(&b"AAAAA"[..]), false, &mut out);
+    modes(b"\x13A\x00\x00\x50BCDEF", None, false, &mut out);
+    modes(b"\x13A\x01\x00", None, false, &mut out);
+    modes(b"", None, false, &mut out);
+}
+
+#[test]
+fn strict_literal_only() {
+    let mut out = vec![0xa5u8; 69];
+    for n in 0usize..6 {
+        for low in 0u8..16 {
+            let mut block = vec![((n as u8) << 4) | low];
+            let bytes = &b"ABCDE"[..n];
+            block.extend_from_slice(bytes);
+            modes(&block, Some(bytes), true, &mut out);
+        }
+    }
+}
+
+#[test]
+fn strict_end_grid() {
+    let mut out = vec![0xa5u8; 128];
+    for m in 4usize..21 {
+        for l in 0usize..14 {
+            let mut input = vec![0x10 + (m - 4).min(15) as u8, b'A', 1, 0];
+            if m >= 19 {
+                input.push((m - 19) as u8);
+            }
+            input.push((l * 16) as u8);
+            input.extend_from_slice(&[b'B'; 13][..l]);
+            let mut expected = vec![b'A'; 1 + m];
+            expected.extend_from_slice(&[b'B'; 13][..l]);
+            modes(&input, Some(&expected[..]), l >= 5 && m + l >= 12, &mut out);
+        }
+    }
+}
+
+#[test]
+fn strict_last_match_after_preview() {
+    // At least 39 compressed bytes remain after the prefix, enough to
+    // preview the second token even with a short final literal sequence.
+    // Distance 64 takes the second fast path. Distance 1 forces fallback.
+    for distance in [64u8, 1] {
+        for (first, last, ok) in [(6u8, 7u8, true), (7, 6, false)] {
+            let mut input = prefix();
+            for (run, d) in [(first, 64u8), (last, distance)] {
+                input.push(0xe0 + run - 4);
+                input.extend_from_slice(&[b'x'; 14]);
+                input.extend_from_slice(&[d, 0]);
+            }
+            input.extend_from_slice(b"\x50tail!");
+            let expected = lz4::decode(&input).unwrap();
+            for len in [235usize, 236, 320] {
+                let mut out = vec![0xa5u8; len];
+                modes(&input, Some(&expected[..]), ok, &mut out);
+            }
+        }
+    }
+}
+
+#[test]
+fn strict_window_slack_and_reuse() {
+    let good = b"\x13A\x01\x00\x50BCDEF";
+    let late = b"\x22AA\x01\x00\x50BCDEF";
+    for extra in [63usize, 64, 65] {
+        let mut out = vec![0xa5u8; 13 + extra];
+        let initial = out.len();
+        for block in [good.as_slice(), late.as_slice(), good.as_slice()] {
+            let result = lz4::decode_strict_into(block, &mut out);
+            if block == good {
+                assert_eq!(result, Some(13));
+                assert_eq!(&out[..13], b"AAAAAAAABCDEF");
+            } else {
+                assert_eq!(result, None);
+            }
+            if extra >= 64 {
+                assert_eq!(out.len(), initial);
+            }
         }
     }
 }

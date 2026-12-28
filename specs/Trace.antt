@@ -1,0 +1,315 @@
+-- SPDX-License-Identifier: Apache-2.0
+
+-- A complete parse keeps each sequence, newest match first. This is a
+-- mathematical witness only: no trace or output copy is allocated by the API.
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌≤◌
+use Rattle.lz4.specs.Lz4 as L
+use Rattle.lz4.specs.Strict as S
+from Rattle.lz4.specs.Parser use
+    Parser, Turn, again, and_then, at_most, done, loop, next, peek, pure, require,
+    times, if◌then◌else◌, ◌==◌, ◌≤?◌, ◌>>=◌, ◌>>◌
+from Rattle.lz4.specs.Window use length-copy_back
+from native.List use length, length-append, length-eq-zero_iff
+from std.Bool use Bool, true, false
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use Option, some, none
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+abbrev pub Bytes : Type 0
+Bytes = List ℕ
+
+pub record Match : Type 0 where
+  pub token : ℕ
+  pub literals : Bytes
+  pub start : ℕ
+  pub distance : ℕ
+  pub run : ℕ
+
+pub record Trace : Type 0 where
+  pub matches : List Match
+  pub last_token : ℕ
+  pub last_literals : Bytes
+  pub size : ℕ
+
+abbrev pub State : Type 0
+State = Bytes × Trace
+
+abbrev pub prefix : Bytes → List Match → State
+prefix out ms = (out, record { matches = ms; last_token = 0; last_literals = []; size = length out })
+
+-- Reuse only the byte-level grammar and copy semantics. A successful terminal
+-- sequence consumes the entire input, including any literal length extension.
+unfoldable pub step : State → Parser (Turn State)
+step s = do
+  token ← next
+  n ← L.literal_length token
+  lit ← L.literals n
+  let out = s.0 ++ lit
+  rest ← peek
+  let t : Trace = record { matches = s.1.matches; last_token = token; last_literals = lit; size = length out }
+  if length rest == 0 then pure (done (out, t)) else do
+    d ← L.offset_of
+    require (1 ≤? d)
+    require (d ≤? length out)
+    m ← L.match_length token
+    let event : Match = record { token = token; literals = lit; start = length out; distance = d; run = m }
+    pure (again (prefix (L.copy_back m d out) (event ∷ s.1.matches)))
+
+abbrev pub parse : Parser State
+parse = loop step (prefix [] [])
+
+abbrev pub Parse : Bytes → Trace → Bytes → Type 0
+Parse block trace output = parse block ≡ some ((output, trace), [])
+
+unfoldable pub end_of : List Match → ℕ → ℕ → Type 0
+end_of [] l n = Unit
+end_of (m ∷ ms) l n = (5 ≤ l) × (m.start + 12 ≤ n)
+
+abbrev pub End : Trace → Type 0
+End t = end_of t.matches (length t.last_literals) t.size
+
+pub parse_deterministic : {b y z : Bytes} {t u : Trace}
+    → Parse b t y → Parse b u z → (t ≡ u) × (y ≡ z)
+parse_deterministic p q = (cc, cc)
+
+-- ---- Structural facts about the byte grammar
+
+parts : {A X : Type 0} (d : Option (A × Bytes)) (k : A → Bytes → Option X) (x : X)
+    → and_then d k ≡ some x
+    → (a : A) × (rest : Bytes) × (d ≡ some (a, rest)) × (k a rest ≡ some x)
+unfolding and_then
+parts none _ _ h = absurd cc
+parts (some p) _ _ h = (p.0, p.1, refl, h)
+
+literal_count : (n : ℕ) (input lit rest : Bytes)
+    → L.literals n input ≡ some (lit, rest) → length lit ≡ n
+unfolding times
+literal_count zero input lit rest h = cc
+literal_count (suc n) input lit rest h =
+    let (b, tail, _, first) = parts (next input) _ _ h in
+    let (bs, suffix, eq, value) = parts (times n next tail) _ _ first in
+    let e : length bs ≡ n = literal_count n tail bs suffix eq in
+    let list : lit ≡ b ∷ bs = cc in
+    ap length list ∙ ap suc e
+
+-- At each extension byte the accumulated length can only increase.
+extended_lower_bound : (fuel base : ℕ) (input : Bytes) (m : ℕ) (rest : Bytes)
+    → at_most L.next_byte fuel (again base) input ≡ some (m, rest) → base ≤ m
+unfolding at_most L.next_byte and_then if◌then◌else◌
+extended_lower_bound zero base input m rest h = absurd cc
+extended_lower_bound (suc fuel) base input m rest h =
+    let (turn, tail, gave, more) = parts (L.next_byte base input) (at_most L.next_byte fuel) _ h in
+    let (b, xs, _, checked) = parts (next input) _ _ gave in
+    let (_, _, _, value) = parts (require (base + b ≤? L.max_length) xs) _ _ checked in
+    by b tail turn (b == 255) (cc) more (extended_lower_bound fuel (base + 255) tail m rest)
+  where
+    by : (b : ℕ) (tail : Bytes) (turn : Turn ℕ) (c : Bool)
+        → turn ≡ (if c then again (base + 255) else done (base + b))
+        → at_most L.next_byte fuel turn tail ≡ some (m, rest)
+        → (at_most L.next_byte fuel (again (base + 255)) tail ≡ some (m, rest) → base + 255 ≤ m)
+        → base ≤ m
+    by b tail turn true eq run recur = omega (recur (rw eq at run))
+    by b tail turn false eq run recur = grind_qf (rw eq at run)
+
+match_positive : (tok : ℕ) (input : Bytes) (m : ℕ) (rest : Bytes)
+    → L.match_length tok input ≡ some (m, rest) → 4 ≤ m
+unfolding L.match_length if◌then◌else◌
+match_positive tok input m rest h = by (L.match_field tok == 15) h
+  where
+    by : (c : Bool)
+        → (if c then L.extended 19 else pure (L.match_field tok + 4)) input ≡ some (m, rest) → 4 ≤ m
+    by true is = omega (extended_lower_bound (suc (length input)) 19 input m rest is)
+    by false is = grind_qf
+
+
+-- ---- Erasing a witness to both the strict summary and the permissive output
+
+unfoldable pub last_run : List Match → ℕ
+last_run [] = 0
+last_run (m ∷ ms) = m.run
+
+-- At a sequence boundary l is zero. At the end l counts the final literals.
+unfoldable pub Fits : List Match → ℕ → ℕ → Type 0
+Fits [] l n = Unit
+Fits (m ∷ ms) l n = (4 ≤ m.run) × (n ≡ m.start + m.run + l)
+
+abbrev pub Result : Type 0
+Result = Option (State × Bytes)
+
+abbrev pub Summary : Type 0
+Summary = Option (S.State × Bytes)
+
+abbrev pub Output : Type 0
+Output = Option (Bytes × Bytes)
+
+unfoldable pub Agree : Result → Summary → Output → Type 0
+Agree none summary output = (summary ≡ none) × (output ≡ none)
+Agree (some p) summary output =
+    let (y, t) = p.0 in
+    (p.1 ≡ []) × (t.size ≡ length y) × Fits t.matches (length t.last_literals) t.size
+      × (summary ≡ some ((y, (last_run t.matches, length t.last_literals)), []))
+      × (output ≡ some (y, []))
+
+-- All three parsers use the same primitive reads and guards. If one of those
+-- fails they fail together. On success continue from exactly the same suffix.
+abbrev Continue : ℕ → Option (Turn State × Bytes) → Option (Turn S.State × Bytes)
+    → Option (Turn Bytes × Bytes) → Type 0
+Continue n x y z = Agree (and_then x (at_most step n))
+                         (and_then y (at_most S.next_sequence n))
+                         (and_then z (at_most L.next_sequence n))
+
+through : {A : Type 0} (n : ℕ) (d : Option (A × Bytes))
+    {x : A → Parser (Turn State)} {y : A → Parser (Turn S.State)} {z : A → Parser (Turn Bytes)}
+    → ((a : A) (rest : Bytes) → d ≡ some (a, rest) → Continue n (x a rest) (y a rest) (z a rest))
+    → Continue n (and_then d x) (and_then d y) (and_then d z)
+unfolding Agree and_then
+through n none f = (refl, refl)
+through n (some p) f = f p.0 p.1 refl
+
+fork : (n : ℕ) (c : Bool) (rest : Bytes)
+    {x x' : Parser (Turn State)} {y y' : Parser (Turn S.State)} {z z' : Parser (Turn Bytes)}
+    → (c ≡ true → Continue n (x rest) (y rest) (z rest))
+    → (c ≡ false → Continue n (x' rest) (y' rest) (z' rest))
+    → Continue n ((if c then x else x') rest) ((if c then y else y') rest) ((if c then z else z') rest)
+unfolding if◌then◌else◌
+fork n true rest take_true _ = take_true refl
+fork n false rest _ take_false = take_false refl
+
+append_fits : (ms : List Match) (y lit : Bytes)
+    → Fits ms 0 (length y) → Fits ms (length lit) (length (y ++ lit))
+unfolding Fits
+append_fits [] y lit fit = tt
+append_fits (m ∷ ms) y lit fit = (fit.0, omega (fit.1, length-append y lit))
+
+agree : (fuel : ℕ) (input y : Bytes) (ms : List Match) → Fits ms 0 (length y)
+    → Agree (at_most step fuel (again (prefix y ms)) input)
+            (at_most S.next_sequence fuel (again (y, (last_run ms, 0))) input)
+            (at_most L.next_sequence fuel (again y) input)
+unfolding at_most Agree step S.next_sequence L.next_sequence and_then Fits last_run
+agree zero input y ms fit = (refl, refl)
+agree (suc n) input y ms fit =
+    through n (next input) λ tok tail _.
+    through n (L.literal_length tok tail) λ count xs _.
+    through n (L.literals count xs) λ lit rest read.
+    let out = y ++ lit in
+    fork n (length rest == 0) rest
+      (λ empty.
+        let end : rest ≡ [] = (length-eq-zero_iff rest).0 grind_qf in
+        let number = literal_count count xs lit rest read in
+        (end, refl, append_fits ms y lit fit, cc, cc))
+      (λ more.
+        through n (L.offset_of rest) λ d r _.
+        through n (require (1 ≤? d) r) λ _ q _.
+        through n (require (d ≤? length out) q) λ _ w _.
+        through n (L.match_length tok w) λ m last valid.
+        let event : Match = record { token = tok; literals = lit; start = length out; distance = d; run = m } in
+        agree n last (L.copy_back m d out) (event ∷ ms)
+          (match_positive tok w m last valid, omega (length-copy_back m d out)))
+
+pub parse_agreement : (b : Bytes) → Agree (parse b) (S.sequences b) (L.sequences b)
+unfolding Fits last_run
+parse_agreement b = agree (suc (length b)) b [] [] tt
+
+
+-- The size of the decompressed output and the actual trailing literal list
+-- determine the distance from the beginning of the last match to the end.
+pub last_match_equation : (b : Bytes) (t : Trace) (y : Bytes) (m : Match) (ms : List Match)
+    → Parse b t y → t.matches ≡ m ∷ ms
+    → length y ≡ m.start + m.run + length t.last_literals
+unfolding Agree Fits
+last_match_equation b t y m ms parsed last =
+    let (_, size, fit, _, _) = rw parsed at (parse_agreement b) in
+    sym size ∙ (rw last at fit).1
+
+abbrev pub Equivalent : Type 0 → Type 0 → Type 0
+Equivalent p q = (p → q) × (q → p)
+
+-- The strict parser carries only M and L. The specification instead refers
+-- to the match's start position in the output and the final output size.
+pub end_iff : (ms : List Match) (l n : ℕ) → Fits ms l n
+    → Equivalent (S.allowed (last_run ms) l ≡ true) (end_of ms l n)
+unfolding Fits S.allowed last_run end_of if◌then◌else◌
+end_iff [] l n fit = (λ _. tt, λ _. refl)
+end_iff (m ∷ ms) l n fit =
+    let positive : (m.run == 0) ≡ false = grind_qf fit.0 in
+    let size = fit.1 in
+    (λ ok. by (5 ≤? l) refl (rw positive at ok),
+     λ required.
+       let enough : (5 ≤? l) ≡ true = grind_qf required.0 in
+       let distance : (12 ≤? (m.run + l)) ≡ true = grind_qf required.1 in
+       rw (positive, enough, distance))
+  where
+    by : (c : Bool) → (5 ≤? l) ≡ c
+        → (if c then 12 ≤? (m.run + l) else false) ≡ true
+        → (5 ≤ l) × (m.start + 12 ≤ n)
+    by true e ok = (grind_qf, grind_qf fit.1)
+    by false e ok = absurd cc
+
+-- Erasing the two lengths recovers every permissive result, including
+-- failure, with exactly the same unconsumed suffix.
+unfoldable pub erase : Summary → Output
+erase none = none
+erase (some found) = some (found.0.0, found.1)
+
+pub parse_erasure : (b : Bytes) → erase (S.sequences b) ≡ L.sequences b
+unfolding Agree erase
+parse_erasure b = by (parse b) (parse_agreement b)
+  where
+    by : (r : Result) → Agree r (S.sequences b) (L.sequences b)
+        → erase (S.sequences b) ≡ L.sequences b
+    by none (summary, output) = rw (summary, output)
+    by (some p) (_, _, _, summary, output) = rw (summary, output)
+
+
+-- ---- The strict success criterion, in both directions
+
+abbrev pub Witness : Bytes → Bytes → Type 0
+Witness b y = (t : Trace) × Parse b t y × End t
+
+accepted : (c : Bool) (out y : Bytes)
+    → (if c then some out else none) ≡ some y → (c ≡ true) × (out ≡ y)
+unfolding if◌then◌else◌
+accepted true out y ok = (refl, cc)
+accepted false out y ok = absurd cc
+
+pub strict_soundness : (b y : Bytes) → S.decode b ≡ some y → Witness b y
+unfolding S.decode S.finish Agree
+strict_soundness b y success = by (parse b) refl (parse_agreement b)
+  where
+    by : (r : Result) → parse b ≡ r → Agree r (S.sequences b) (L.sequences b) → Witness b y
+    by none parsed (summary, output) = absurd (cc (rw summary at success))
+    by (some p) parsed (empty, size, fit, summary, output) =
+        let (out, t) = p.0 in
+        let (ok, same) = accepted (S.allowed (last_run t.matches) (length t.last_literals))
+                                  out y (rw summary at success) in
+        (t, cc, (end_iff t.matches (length t.last_literals) t.size fit).0 ok)
+
+pub strict_completeness : (b y : Bytes) → Witness b y → S.decode b ≡ some y
+unfolding S.decode S.finish Agree if◌then◌else◌
+strict_completeness b y (t, parsed, valid) =
+    let (_, _, fit, summary, _) = rw parsed at (parse_agreement b) in
+    let ok = (end_iff t.matches (length t.last_literals) t.size fit).1 valid in
+    rw (summary, ok)
+
+pub strict_equivalence : (b y : Bytes)
+    → Equivalent (S.decode b ≡ some y) ((t : Trace) × Parse b t y × End t)
+strict_equivalence b y = (strict_soundness b y, strict_completeness b y)
+
+-- Discarding the trace leaves the very same output.
+pub parse_output : (b : Bytes) (t : Trace) (y : Bytes) → Parse b t y → L.decode b ≡ some y
+unfolding Agree L.decode
+parse_output b t y parsed =
+    let (_, _, _, _, output) = rw parsed at (parse_agreement b) in
+    rw output
+
+pub strict_refinement : (b y : Bytes) → S.decode b ≡ some y → L.decode b ≡ some y
+strict_refinement b y success =
+    let (t, parsed, _) = strict_soundness b y success in
+    parse_output b t y parsed
+
+pub permissive_failure : (b : Bytes) → L.decode b ≡ none → S.decode b ≡ none
+permissive_failure b fail = by (S.decode b) refl
+  where
+    by : (r : Option Bytes) → S.decode b ≡ r → S.decode b ≡ none
+    by none same = same
+    by (some y) success = absurd (cc (strict_refinement b y success))

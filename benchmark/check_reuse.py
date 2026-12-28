@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Check all three APIs on the same blocks, including reuse after an error."""
+"""Check each decoding policy on the same blocks, including reuse after an error."""
+import argparse
 import os
 from pathlib import Path
 from random import Random
@@ -7,7 +8,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
-from model import decode
+from model import decode, literal_length, match_length
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -75,6 +76,47 @@ def paired_sequences():
                + sequence(b"", 15 - n, 8) + sequence(b"y" * n))
 
 
+def valid_end(block, size):
+    """Given a complete permissive parse, check the last match's output position."""
+    # Extended lengths can consume hundreds of bytes before a 65535-byte literal run.
+    rest = memoryview(block)
+    produced, last_start = 0, None
+    while rest:
+        token = rest[0]
+        literals, rest = literal_length(token)(rest[1:])
+        produced += literals
+        rest = rest[literals:]
+        if not rest:
+            if produced != size:
+                raise AssertionError((produced, size))
+            return last_start is None or (literals >= 5 and last_start + 12 <= size)
+        last_start = produced
+        length, rest = match_length(token)(rest[2:])  # Skip the validated offset.
+        produced += length
+    raise AssertionError("permissive input missing its final token")
+
+
+def check_reference(folder):
+    """Only use liblz4 as an oracle for blocks it compressed itself."""
+    rng = Random(1413)
+    cmd = [REUSE, "check-strict"]
+    for i in range(64):
+        n = rng.randrange(1, 8193)
+        unit = rng.randbytes(n if i % 2 else rng.randrange(1, 65))
+        data = (unit * (1 + n // len(unit)))[:n]
+        src = folder / f"raw{i}"
+        block = folder / f"compressed{i}"
+        src.write_bytes(data)
+        subprocess.run([Path(__file__).with_name("lz4_ref"), src, block, "1"],
+                       check=True, stdout=subprocess.DEVNULL)
+        result = subprocess.check_output([Path(__file__).with_name("lz4_safe_check"), block])
+        if result.strip() != f"ACCEPT {n} {data.hex()}".encode():
+            raise AssertionError(f"liblz4 round trip failed on sample {i}")
+        cmd.extend([block.name, src.name])
+    subprocess.run(cmd, cwd=folder, check=True)
+    print("Passed 64 strict round trips against liblz4")
+
+
 def check_cli(src, out, expected):
     for args in ([], ["0"], ["1"], ["4096"], ["bad"]):
         out.unlink(missing_ok=True)
@@ -86,6 +128,9 @@ def check_cli(src, out, expected):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--legacy", action="store_true", help="only test the original permissive APIs")
+    legacy = parser.parse_args().legacy
     sys.setrecursionlimit(5000)
     rng = Random(71221)
     blocks = examples(rng)
@@ -104,6 +149,7 @@ def main():
         # Use short relative paths and bound the argument list for each process.
         for start in range(0, len(blocks), 128):
             cmd = [REUSE, "check"]
+            strict = [REUSE, "check-strict"]
             for i, block in enumerate(blocks[start:start + 128], start):
                 src, ref = folder / f"{i}.in", folder / f"{i}.ref"
                 src.write_bytes(block)
@@ -115,11 +161,19 @@ def main():
                 if expected is not None:
                     ref.write_bytes(expected)
                 cmd.extend([src.name, ref.name if expected is not None else "-"])
+                if not legacy:
+                    valid = expected is not None and valid_end(block, len(expected))
+                    strict.extend([src.name, ref.name if valid else "-"])
                 if i < 14 or i in (targeted - 1, targeted, targeted + 255):
                     check_cli(src, folder / "out", expected)
                     cli += 5
             subprocess.run(cmd, cwd=folder, check=True)
-    print(f"Passed {len(blocks)} blocks and {cli} CLI checks")
+            if not legacy:
+                subprocess.run(strict, cwd=folder, check=True)
+        if not legacy:
+            check_reference(folder)
+    policy = "permissive" if legacy else "permissive and strict"
+    print(f"Passed {len(blocks)} blocks ({policy}) and {cli} CLI checks")
 
 
 if __name__ == "__main__":
