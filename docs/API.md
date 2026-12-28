@@ -27,7 +27,7 @@ Both parsers require a final literal-only sequence and ignore its low token nibb
 
 ## Using a local copy
 
-With the [Rattle setup](../README.md#use-as-a-library), replace the decoder dependency in the **consumer's** root MODULE.bazel with the following lines, adjusting the path to the extracted release or checkout. Keep the Rattle override. This example uses the 0.1.5 candidate. For the published release substitute 0.1.4 in both places.
+With the [Rattle setup](../README.md#use-as-a-library), replace the decoder dependency in the **consumer's** root MODULE.bazel with the following lines, adjusting the path to the extracted release or checkout. Keep the Rattle override. The path must point to the directory containing the decoder's `MODULE.bazel`. Remove only the decoder override when your chosen version is listed in the registry.
 
 ```starlark
 bazel_dep(name = "rattle_lz4_block", version = "0.1.5")

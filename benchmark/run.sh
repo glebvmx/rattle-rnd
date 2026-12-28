@@ -1,21 +1,34 @@
-#!/bin/bash
-# Measures the decompressor against upstream liblz4.
+#!/usr/bin/env bash
+# Time the C reference. Check the Rattle CLI on the same block.
 set -euo pipefail
-cd "$(dirname "$0")"
 
-corpus=${1:?usage: run.sh <corpus-file>}
+corpus=$(realpath -e -- "${1:?usage: run.sh <corpus-file>}")
 rounds=${ROUNDS:-5}
+if [[ ! -f $corpus || ! -r $corpus ]]; then
+    echo "Expected a readable regular file" >&2
+    exit 2
+fi
+size=$(stat -c %s -- "$corpus")
+# The reference driver passes the block length and round count as C ints.
+if ((size > 0x7e000000)) || [[ ! $rounds =~ ^[1-9][0-9]{0,9}$ ]] || ((rounds > 2147483647)); then
+    echo "Use an LZ4 block up to 2113929216 bytes and a positive 32-bit round count" >&2
+    exit 2
+fi
 
-if [ ! -x lz4_ref ]; then
+cd "$(dirname "$0")"
+if [[ ! -x lz4_ref ]]; then
     ./build.sh
 fi
 
-echo "== liblz4 =="
-./lz4_ref "$corpus" "$corpus.lz4" "$rounds"
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+./lz4_ref "$corpus" "$work/block.lz4" "$rounds"
+test -s "$work/block.lz4"
 
-if [ -x ../bazel-bin/decompress/decompress ]; then
-    echo "== rattle-rnd =="
-    ../bazel-bin/decompress/decompress "$corpus.lz4" "$corpus.out" "$rounds"
+if [[ -x ../bazel-bin/decompress/decompress ]]; then
+    ../bazel-bin/decompress/decompress "$work/block.lz4" "$work/output" "$size"
+    cmp -- "$corpus" "$work/output"
+    echo "Rattle decoded all $size bytes correctly"
 else
-    echo '(the Rattle decompressor is not built yet)'
+    echo 'Rattle comparison skipped. Build //decompress:decompress first.' >&2
 fi

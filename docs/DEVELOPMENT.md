@@ -74,13 +74,17 @@ the downloaded sources when it exits. The production library is pure Rattle.
 
 ```sh
 benchmark/build.sh
-benchmark/run.sh <corpus-file>
+ROUNDS=5 benchmark/run.sh ./README.md
 ```
 
-`run.sh` compresses the corpus with upstream `liblz4`, the C library that the
-kernel port follows, times its decompression and prints the speed. Then it
-decodes the same block with the Rattle `decompress`, which writes the bytes it
-decodes without timing itself; the two speeds are not compared.
+Pass a readable regular file relative to your current directory or use an
+absolute path. Use small, trusted inputs that fit comfortably in memory.
+The C harness expects a single block of at most 0x7e000000 bytes.
+`ROUNDS` controls only the number of timed liblz4 decodes.
+If the Rattle CLI is available, the script supplies the original file size
+as its capacity hint and compares the output with the input byte for byte.
+Both output files are temporary. The script reports when it skips the CLI.
+For paired timings of both implementations, see [the protocol](../benchmark/strict_perf/README.md).
 
 ## How fast it is
 

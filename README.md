@@ -6,21 +6,23 @@
 
 Supply a **raw LZ4 block**. A framed `.lz4` file needs a frame reader first. This research implementation has no output quota. Use bounded, trusted inputs.
 
-**0.1.5 is a development candidate.** It replaces the parser, window proofs and match copier. [Two AnTT theorems](docs/VERIFICATION.md#compatibility-with-014) compare both decoding policies with the released 0.1.4 model. All six entry points and the permissive CLI default stay the same. Read [Two Blocks, One Output](docs/STRICT_LZ4.md) for a worked counterexample, the AnTT proof and measurements.
+**Version 0.1.5** introduces a new sequence parser, a periodic match copier and new proofs for the output window. [Two AnTT theorems](docs/VERIFICATION.md#compatibility-with-014) show that the permissive and strict models return exactly the same results as their 0.1.4 counterparts, including rejection. All six public signatures, their contracts and the permissive CLI default remain unchanged. [Two Blocks, One Output](docs/STRICT_LZ4.md) explains why two encodings of the same bytes can differ in validity.
 
 ## Use as a library
 
-To try this checkout, use a [local override for 0.1.5](docs/API.md#using-a-local-copy). The [0.1.4 release](https://github.com/glebvmx/rattle-rnd/releases/tag/v0.1.4) contains the source-only Bazel module. Check [Rattle on Legs](https://rattle.onle.gs/m/rattle_lz4_block/) for available versions. If 0.1.4 is not yet listed, use the [local override](docs/API.md#using-a-local-copy) with the extracted archive and substitute 0.1.4 in the module version and path. In your Rattle project's `.bazelrc`, list the Bazel Central Registry (BCR) first. Bazel then checks Rattle on Legs for module versions missing from the BCR, including this decoder.
+For **0.1.5**, use the [source tree](https://github.com/glebvmx/rattle-rnd/tree/5fdfae7de9def70c0ff9131015d52b8feb4e4057) or look for `rattle_lz4_block-0.1.5.tar.gz` in [GitHub Releases](https://github.com/glebvmx/rattle-rnd/releases). Check which versions [Rattle on Legs](https://rattle.onle.gs/m/rattle_lz4_block/) lists. If the version you need is missing, use a [local override](docs/API.md#using-a-local-copy) in your project.
+
+To resolve published modules, list the Bazel Central Registry first in your project's `.bazelrc`. Bazel will then look up missing modules in Rattle on Legs.
 
 ```text
 common --registry=https://bcr.bazel.build
 common --registry=https://rattle.onle.gs
 ```
 
-With 0.1.4 in the registry, add the decoder to your root `MODULE.bazel`.
+In your root `MODULE.bazel`, select the decoder version. Use this line with the local override until 0.1.5 is listed.
 
 ```starlark
-bazel_dep(name = "rattle_lz4_block", version = "0.1.4")
+bazel_dep(name = "rattle_lz4_block", version = "0.1.5")
 ```
 
 Keep your [local Rattle override](https://rattle.onle.gs/add/#rattle-override) in the same file. Bazel ignores overrides in dependencies. If your project needs an override, point `path` at the directory containing `MODULE.bazel` in your configured Rattle checkout.
@@ -79,11 +81,11 @@ flowchart LR
     S -. prefix equality .-> R
 ```
 
-The [decoder](src/lib.rt) agrees with the [permissive model](specs/Lz4.antt) or [strict model](specs/Strict.antt), according to the selected API. The [trace theorem](specs/Trace.antt) connects strict success in both directions to a complete parse with a valid ending. For a fixed input, the [independence lemma](specs/Window.antt#L236) establishes the same success or failure, length and logical bytes for any two initialized windows. The unused tail is deliberately unspecified. [Verification](docs/VERIFICATION.md) describes the trust boundary and the tests against liblz4.
+The [decoder](src/lib.rt) agrees with the [permissive model](specs/Lz4.antt) or [strict model](specs/Strict.antt), according to the selected API. The [trace theorem](specs/Trace.antt) connects strict success in both directions to a complete parse with a valid ending. For a fixed input, the [`Window.independent` lemma](specs/Window.antt#L177-L187) establishes the same success or failure, length and logical bytes for any two initialized windows. The unused tail is deliberately unspecified. [Verification](docs/VERIFICATION.md) describes the trust boundary and the tests against liblz4.
 
-## What changed on one workload
+## Performance
 
-On a Ryzen 9 5900X, one source archive decoded at **4,170 MB/s** using a reused window and **2,911 MB/s** using the size hint. The 43.24% difference includes allocation and page costs. The [measurements](docs/BENCHMARKS.md) separate explicit clearing, other corpora and a later comparison with liblz4.
+Across 18 workloads on a Ryzen 9 5900X, throughput changed by +1.05% for `decode`, +0.45% for `decode_into`, −1.34% for `decode_strict` and −1.78% for `decode_strict_into` relative to 0.1.4. The 95% interval for strict reuse spans −2.37% to −1.11%. See the [paired measurements](docs/BENCHMARKS.md) for timings, per-workload variation and comparisons with liblz4.
 
 ## Rattle compiler
 

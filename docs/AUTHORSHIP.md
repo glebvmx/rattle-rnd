@@ -28,7 +28,7 @@ at the pinned commit, including the port under `third_party`. It checks
 exact file content and consecutive groups of four lines after removing
 comments, punctuation-only lines and whitespace.
 
-For the candidate, the scan compared 22 project files with 28,209 regular
+For 0.1.5, the scan compared 22 project files with 28,209 regular
 `.rt` and `.antt` paths in the upstream Rattle tree. It found zero identical
 files and two overlapping groups of standard library imports in
 [the decoder proof](../proofs/Lz4.antt). No function or proof body matched
@@ -53,6 +53,19 @@ Farouk Umar (@papaonlegs) [named the Bazel module][module] and
 [moved the historical programs out of the source tree][packages].
 Git history records authorship of the changes here. The upstream notices
 also identify work that predates those changes.
+
+### Why the CLI heading changed
+
+The [initial LZ4 command](https://github.com/glebvmx/rattle-rnd/blob/e7b5e4de8848fab8fb9f8f98574e1a8a7d7e0231/src/main.rt) carried the same Anthropic heading as the example.
+The [file-based CLI](https://github.com/glebvmx/rattle-rnd/commit/c1656020d35f1b0eb3ca75081dc01d6708dc7692) replaced the prototype's I/O and diagnostics.
+It [moved into its own package](https://github.com/glebvmx/rattle-rnd/commit/a6dd08430949f261894295e9e1b3f7a8f9062b8e)
+and later [gained a capacity argument](https://github.com/glebvmx/rattle-rnd/commit/d5f00670d994fee14a815ed2df075d567650a781).
+It opens the two files named by the caller and invokes the LZ4 decoder once.
+The [upstream zlib program](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/examples/zlib/decompress/src/main.rt)
+uses a standard input/output filter with an I/O contract and retries decompression
+when the destination is too small. We found no corresponding LZ4 command in
+the pinned Rattle tree. The project history and this comparison informed
+the attribution of [the CLI](../decompress/src/main.rt) to Gleb Orlioglo.
 
 ## Sources used in 0.1.4
 

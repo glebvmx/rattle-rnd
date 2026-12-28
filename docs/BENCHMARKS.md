@@ -1,13 +1,13 @@
 # Where the time went
 
-## Comparing 0.1.5 with the released decoder
+## Comparing 0.1.5 with 0.1.4
 
-The [candidate](https://github.com/glebvmx/rattle-rnd/commit/093a33a9a5daf8e2ab8b8c79ced82ffd7348af63) ran on independent raw blocks against the pinned 0.1.4 timing programs.
+The [0.1.5 implementation](https://github.com/glebvmx/rattle-rnd/commit/093a33a9a5daf8e2ab8b8c79ced82ffd7348af63) ran on independent raw blocks against the pinned 0.1.4 timing programs.
 The acceptance limits are a maximum 2% drop in throughput per API across
 the matrix and 5% in each family and size. The decision uses unrounded
 paired point estimates. Confidence intervals show sampling uncertainty.
 
-| API | 0.1.4 MB/s | Candidate MB/s | Paired change | 95% interval | Worst cell |
+| API | 0.1.4 MB/s | 0.1.5 MB/s | Paired change | 95% interval | Worst cell |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | `decode` | 3,851 | 3,894 | +1.05% | +0.50% to +1.66% | -0.53% (text, 1024 KiB) |
 | `decode_into` | 4,463 | 4,492 | +0.45% | +0.03% to +0.94% | -0.34% (source, 4 KiB) |
@@ -24,10 +24,10 @@ Rates are geometric means of 18 cell rates, in decimal MB/s of output.
 Changes use the median of paired throughput ratios within each cell,
 then a geometric mean across cells. Dividing the two rounded columns
 can give a different number. The liblz4 control reached 5,151 MB/s.
-The candidate's strict policy changed throughput by -0.94%
+The 0.1.5 strict policy changed throughput by -0.94%
 with allocation and -1.18% with reuse relative to its own permissive policy.
 
-| Candidate or reference | 4 KiB µs/block | 64 KiB µs/block | 1 MiB µs/block | Peak process MiB |
+| 0.1.5 or reference | 4 KiB µs/block | 64 KiB µs/block | 1 MiB µs/block | Peak process MiB |
 | --- | ---: | ---: | ---: | ---: |
 | decode | 1.186 | 17.169 | 234.105 | 74.6–142.5 |
 | decode_into | 0.986 | 15.694 | 200.653 | 72.3–111.8 |
@@ -44,7 +44,7 @@ the decoder's allocation.
 
 Short exploratory runs exposed losses on the strict path when the compiler
 inlined both period expansion and the one-byte fill into the main loop.
-The candidate keeps those cases in a separate function. With at least
+Version 0.1.5 keeps those cases in a separate function. With at least
 32 bytes of history at the specified distance, it uses two ordered lanes
 per iteration. Only the selected implementation entered the two full series.
 The pilot runs are excluded from the estimates.

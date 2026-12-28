@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.5 (unreleased)
+## v0.1.5
 
 - Replace the zlib-derived parser, match expansion and buffer proofs with a suffix cursor, a shared LZ4 sequence grammar and an indexed proof of periodic copying.
 - Check both policies against the pinned 0.1.4 models in a development-only Bazel target. Keep the public API, permissive CLI and reuse contract.
