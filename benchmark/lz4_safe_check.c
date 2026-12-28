@@ -1,7 +1,7 @@
 /* Reports whether LZ4_decompress_safe accepts a block, and what it decodes to. */
 #include <stdio.h>
 #include <stdlib.h>
-#include "lz4_reference.h"
+#include <lz4.h>
 int main(int argc, char **argv) {
     if (argc < 2) return 2;
     FILE *f = fopen(argv[1], "rb");

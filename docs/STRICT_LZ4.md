@@ -47,7 +47,7 @@ The implementation uses an initialized vector whose physical length can exceed t
 
 ## 5. Auditing the written format
 
-The reference for this interpretation is the [upstream document at 364d0b18](https://github.com/lz4/lz4/blob/364d0b18341aef3ea6f9e42f8f0b49d074bc36bf/doc/lz4_Block_format.md). The [local copy](lz4_Block_format.md) has SHA-256 `5055dcfa77c209ea3a9f692d5768f46e0e686631941eb0fb14e110b0b8b0a6d0`. This table records a human reading of the text. The mathematical assertions below are what AnTT checks.
+The reference for this interpretation is the [upstream document at 364d0b18](https://github.com/lz4/lz4/blob/364d0b18341aef3ea6f9e42f8f0b49d074bc36bf/doc/lz4_Block_format.md). The document at that revision has SHA-256 `5055dcfa77c209ea3a9f692d5768f46e0e686631941eb0fb14e110b0b8b0a6d0`. This table records a human reading of the text. The mathematical assertions below are what AnTT checks.
 
 | Requirement or guidance | Audit of the original model | Strict policy |
 | --- | --- | --- |
@@ -165,7 +165,7 @@ The copy lemmas allow copying through overlap and writing beyond the logical end
 
 ## 11. A mutation the checker must catch
 
-At [e453cdc8](https://github.com/glebvmx/rattle-rnd/commit/e453cdc8f572f17fa199f67031d1892aef81597f) an isolated worktree changed only the executable constant in `strict_tail` from 12 to 11. Both models and all proofs stayed fixed. The proof build returned status 1 with one failure at [strict_tail-returns](../proofs/Lz4.antt#L764). The failing obligation was the guarded subtraction branch.
+At [e453cdc8](https://github.com/glebvmx/rattle-rnd/commit/e453cdc8f572f17fa199f67031d1892aef81597f) an isolated worktree changed only the executable constant in `strict_tail` from 12 to 11. Both models and all proofs stayed fixed. The proof build returned status 1 with one failure at [strict_tail-returns](../proofs/Lz4.antt). The failing obligation was the guarded subtraction branch.
 
 Rattle requires the proof before publishing a runnable test program. A separate [host control](../ci/boundary_control.py) uses rustc on the executable function bodies and the very same `strict_last_match_boundary` test. It supplies checked Rust slice operations for the two Rattle chunk primitives. This experiment does not alter the Bazel rules or run a Rattle binary without its verdict. With rustc 1.99.0-nightly (d453bdd8f), the original test passed. On the mutant it exited 101. The second block yielded `Some(AAAAAAAABCDEF)` where the assertion expected `None`.
 
@@ -189,11 +189,13 @@ The experiment was discarded. As a second check in a separate model-only experim
 
 [The native suite](../ci/src/lib.rt) tests all 238 combinations of M from 4 through 20 and L from 0 through 13. It covers all 16 terminal low nibbles for literal-only lengths 0 through 5. It also varies the input and window bounds of the paired path and reuses a dirty buffer across success, failure and success.
 
-[check_reuse.py](../benchmark/check_reuse.py) feeds 5,811 blocks to both policies. The original Python model supplies permissive results except for a known maximum-offset case. On a successful parse an independent cursor counts output positions to check the strict ending. For each policy the driver exercises all three APIs, including 19 borrowed calls per block. These include three fill patterns and windows around the slack boundary.
+[check_reuse.py](../benchmark/check_reuse.py) feeds 5,811 blocks to both policies. The iterative Python decoder supplies permissive results. A known prefix provides an additional check for the largest offset. On a successful parse an independent cursor counts output positions to check the strict ending. For each policy the driver exercises all three APIs, including 19 borrowed calls per block. These include three fill patterns and windows around the slack boundary.
 
-A further 64 seeded inputs mix repeated patterns and random data. The vendored liblz4 compressor produces the blocks, `LZ4_decompress_safe` confirms the original bytes and the strict driver must recover them too. Malformed-input comparisons in [check_binary.py](../benchmark/check_binary.py) are observations about compatibility. Rejection by liblz4 does not define the formal grammar.
+A further 64 seeded inputs mix repeated patterns and random data. The pinned external liblz4 compressor produces the blocks, `LZ4_decompress_safe` confirms the original bytes and the strict driver must recover them too. For arbitrary inputs, [check_binary.py](../benchmark/check_binary.py) checks the permissive CLI against the Python decoder. [check_model.py](../benchmark/check_model.py) reports differences in acceptance by liblz4 and checks bytes on shared successes. Rejection by liblz4 does not define the formal grammar.
 
 ## 13. Measuring the cost
+
+These measurements describe the original 0.1.4 experiment. The [replacement comparison](BENCHMARKS.md) uses the same frozen inputs and compares the two implementations directly.
 
 ### Protocol
 
@@ -243,7 +245,7 @@ Use [the build instructions](DEVELOPMENT.md#building) on x86-64 Linux. Rattle is
 
 ```sh
 bash ci/check.sh
-bazelisk build --lockfile_mode=error //ci:proofs
+bazelisk build --lockfile_mode=error //ci:proofs //migration:proofs
 sha256sum --strict --check delivery/proofs.sha256
 bazelisk test --lockfile_mode=error --test_output=errors //ci:decode_test
 bazelisk aquery --lockfile_mode=error 'deps(//ci:proofs)' > /tmp/lz4-actions.txt
@@ -256,7 +258,7 @@ The [proof target](../ci/check.bzl) requests the contracts, theorem and transiti
 For a pinned release, pass the archive and its separately recorded SHA-256 to [check_archive.sh](../ci/check_archive.sh). This creates a disposable registry and a new consumer project, resolves the module from the archive, uses the consumer's own Rattle override, runs the tests as an external dependency and checks the three proof digests. No registry upload is involved.
 
 ```sh
-bash ci/check_archive.sh rattle_lz4_block-0.1.4.tar.gz "$EXPECTED_SHA256"
+bash ci/check_archive.sh rattle_lz4_block-0.1.5.tar.gz "$EXPECTED_SHA256"
 ```
 
 ### Traceability
@@ -267,8 +269,8 @@ Names in the third column refer to [Trace](../specs/Trace.antt), [the implementa
 | --- | --- | --- | --- | --- |
 | Consume a complete token stream | `Trace.Parse`, `Parser.loop` | `parse_agreement`, `takes-strict` | `next`, `decode_strict_into` | `strict_last_match_boundary` |
 | Literal count and extensions | `Lz4.literal_length`, `Lz4.next_byte` | `literal_count`, `extended-overflow_add-total` | `literal_length`, `extended` | `examples`, `preview_every_second_token` |
-| Little-endian distance within the prefix | `Lz4.offset_of`, `Trace.step` | `offset_of-returns`, `decode_strict_into-copy_match-end-requires` | `offset_of`, `require` | `reject_bad_second_offsets_then_reuse` |
-| Match length and overlap | `Lz4.match_length`, `Lz4.copy_back` | `match_positive`, `copy_match-returns` | `match_length`, `copy_match`, `repeat` | `strict_end_grid`, `examples` |
+| Little-endian distance within the prefix | `Lz4.offset_of`, `Trace.step` | `offset_of-returns`, `decode_strict_into-copy_match-end-requires` | `offset_of`, `within` | `reject_bad_second_offsets_then_reuse` |
+| Match length and overlap | `Lz4.match_length`, `Lz4.copy_back` | `match_positive`, `copy_periodic_correct`, `copy_match-returns` | `match_length`, `copy_match`, `expand` | `strict_end_grid`, `periodic_lanes` |
 | Literal-only ending, unused nibble, empty output | `Trace.step`, `end_of []` | `end_iff`, `strict_completeness` | `strict_tail`, terminal branch | `strict_literal_only` |
 | At least five final literals after a match | `Trace.end_of`, `Strict.allowed` | `end_iff`, `strict_tail-returns-then-literals-lt5` | `strict_tail` | `strict_end_grid` |
 | Last match starts at least twelve bytes from the end | `Trace.End`, `Trace.Fits` | `last_match_equation`, `strict_tail-returns` | `strict_tail`, `follow_strict` | `strict_last_match_boundary`, `strict_last_match_after_preview` |

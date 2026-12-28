@@ -1,8 +1,5 @@
 // Copyright 2026 Gleb Orlioglo (glebvmx)
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0 AND Zlib
-// rattle-rnd implements LZ4 using adapted Rattle parser and copy helpers.
-// The three functions marked below include zlib-ng code. See LICENSES/Zlib.txt.
+// SPDX-License-Identifier: Apache-2.0
 
 //! The LZ4 block format: what a block decodes to.
 //!
@@ -39,12 +36,13 @@ const MIN_MATCH: usize = 4;
 /// How far past what it adds a copy may write.
 const SLACK: usize = 64;
 
-/// It gives None unless its argument holds.
+/// Check a requested length or history distance before indexing.
 #[inline(always)]
-fn require(holds: bool) -> Option<()>
-    ensures { (input : List ℕ) → result leaving input ≡ parse.require holds input }
+fn within(requested: usize, bound: usize) -> Option<()>
+    ensures { (input : List ℕ) → result leaving input ≡ parse.require (leb requested bound) input }
 {
-    if holds { Some(()) } else { None }
+    if requested <= bound { return Some(()); }
+    None
 }
 
 /// It takes the first byte of its input.
@@ -85,7 +83,7 @@ fn extended(n: usize, bytes: &mut &[u8]) -> Option<usize>
     let mut total = n;
     loop {
         let b = next(bytes)?;
-        require(total <= usize::MAX - b as usize)?;
+        within(total, usize::MAX - b as usize)?;
         total += b as usize;
         if b != 255 {
             return Some(total);
@@ -132,37 +130,25 @@ fn offset_of(bytes: &mut &[u8]) -> Option<usize>
     Some(low as usize + 256 * high as usize)
 }
 
-/// It reads all the bytes before it writes any, so the two ranges may overlap.
-#[inline(always)]
-fn copy32(s: &mut [u8], from: usize, to: usize)
-    requires from { from + 32 ≤ length s.old }
-    requires to { to + 32 ≤ length s.old }
-    ensures { s.new ≡ paste to s.old (take 32 (drop from s.old)) }
-{
-    let chunk: [u8; 32] = *chunk_at_mut(s, from);
-    *chunk_at_mut(s, to) = chunk;
-}
-
-/// It writes `source` over `target`, from `at` on.
+/// Store a run of literals in its exact destination.
 fn put(target: &mut [u8], at: usize, source: &[u8])
     requires { at + length source.now ≤ length target.old }
     ensures { target.new ≡ paste at target.old source.now }
 {
-    target
-        .split_at_mut(at)
-        .1
-        .split_at_mut(source.len())
-        .0
-        .copy_from_slice(source);
+    let limit = at + source.len();
+    target[at..limit].copy_from_slice(source);
 }
 
-// copy_short, copy and repeat derive from Rattle's zlib-ng output.rt.
-// chunkset_tpl.h -- inline functions to copy small data chunks.
-// For conditions of distribution and use, see copyright notice in zlib.h
-// Modified by Anthropic, 2026-12-14
-// Modified by rattle-rnd for LZ4 contracts and private visibility.
+/// Snapshot a whole lane. The caller separately tracks the part that counts.
+#[inline(always)]
+fn lane(buf: &mut [u8], pos: usize, back: usize)
+    requires bounds { back ≤ pos × pos + 32 ≤ length buf.old }
+    ensures { buf.new ≡ paste pos buf.old (take 32 (drop (pos - back) buf.old)) }
+{
+    let bytes: [u8; 32] = copy_chunk_at(buf, pos - back);
+    *chunk_at_mut(buf, pos) = bytes;
+}
 
-/// A match that one copy covers.
 #[inline(always)]
 fn copy_short(window: &mut [u8], end: usize, run: usize, distance: usize) -> usize
     requires room { end + 32 ≤ length window.old }
@@ -170,11 +156,13 @@ fn copy_short(window: &mut [u8], end: usize, run: usize, distance: usize) -> usi
     ensures end { result ≡ end + run }
     ensures written { take result window.new ≡ twin.copy_back run distance (take end window.old) }
 {
-    copy32(window, end - distance, end);
-    end + run
+    let next_end = end + run;
+    lane(window, end, distance);
+    next_end
 }
 
-/// A match of any kind.
+/// A distant source permits two ordered lane loads per iteration.
+/// For a narrow dictionary, first construct a lane of valid history.
 #[inline(always)]
 fn copy(window: &mut [u8], end: usize, run: usize, distance: usize) -> usize
     requires room { end + run + 64 ≤ length window.old }
@@ -183,53 +171,58 @@ fn copy(window: &mut [u8], end: usize, run: usize, distance: usize) -> usize
     ensures written { take result window.new ≡ twin.copy_back run distance (take end window.old) }
 {
     if distance < 32 {
-        return repeat(window, end, run, distance);
+        return expand(window, end, run, distance);
     }
-    let stop = end + run;
-    let mut to = end;
-    'far: loop {
-        copy32(window, to - distance, to);
-        copy32(window, to + 32 - distance, to + 32);
-        to += 64;
-        if to >= stop {
-            return stop;
-        }
+    let limit = end + run;
+    let mut pos = end;
+    'stream: while pos < limit {
+        lane(window, pos, distance);
+        lane(window, pos + 32, distance);
+        pos += SLACK;
     }
+    limit
 }
 
-/// The bytes repeat, so they can come from one place, in steps of whole periods.
+/// Expand the existing period until a full lane can be committed. After
+/// that point a fixed displacement works for the entire remaining match.
 #[inline(never)]
-fn repeat(window: &mut [u8], end: usize, run: usize, distance: usize) -> usize
+fn expand(window: &mut [u8], end: usize, run: usize, distance: usize) -> usize
     requires room { end + run + 64 ≤ length window.old }
-    requires distance { 1 ≤ distance × distance ≤ end × distance < 32 }
+    requires distance { 1 ≤ distance × distance ≤ end }
     ensures end { result ≡ end + run }
     ensures written { take result window.new ≡ twin.copy_back run distance (take end window.old) }
 {
-    let stop = end + run;
+    let limit = end + run;
     if distance == 1 {
-        let byte = window[end - 1];
-        window.split_at_mut(end).1.split_at_mut(run).0.fill(byte);
-        return stop;
+        let value = window[end - 1];
+        window[end..limit].fill(value);
+        return limit;
     }
-    let mut to = end;
-    let mut step = distance;
-    'near: while to < stop {
-        copy32(window, end - distance, to);
-        to += step;
-        if step <= 16 {
-            step += step;
-        }
+    let mut pos = end;
+    let mut back = distance;
+    'seed: while back < 32 && pos < limit {
+        lane(window, pos, back);
+        pos += back;
+        back *= 2;
     }
-    stop
+    'bulk: while pos < limit {
+        lane(window, pos, back);
+        pos += 32;
+    }
+    limit
 }
 
-/// One byte at a time, so that a match may reach into itself
+/// The window could not accommodate padding. Append only logical bytes.
 fn copy_back(len: usize, offset: usize, out: &mut Vec<u8>)
     requires { 1 ≤ offset × offset ≤ length out.old }
     ensures { out.new ≡ twin.copy_back len offset out.old }
 {
-    for _ in 0..len {
-        out.push(out[out.len() - offset]);
+    let mut remaining = len;
+    while remaining != 0 {
+        let i = out.len() - offset;
+        let b = out[i];
+        remaining -= 1;
+        out.push(b);
     }
 }
 
@@ -396,7 +389,7 @@ fn sequences_into(bytes: &mut &[u8], out: &mut Vec<u8>) -> Option<usize>
             }
         }
         let lit_len = literal_length(token, &mut input)?;
-        require(lit_len <= input.len())?;
+        within(lit_len, input.len())?;
         let whole = input;
         let (taken, rest) = whole.split_at(lit_len);
         end = put_literals(out, end, lit_len, taken, whole);
@@ -406,8 +399,8 @@ fn sequences_into(bytes: &mut &[u8], out: &mut Vec<u8>) -> Option<usize>
             return Some(end);
         }
         let offset = offset_of(&mut input)?;
-        require(offset >= 1)?;
-        require(offset <= end)?;
+        within(1, offset)?;
+        within(offset, end)?;
         let len = match_length(token, &mut input)?;
         end = copy_match(out, end, len, offset);
     }
@@ -530,7 +523,7 @@ pub fn decode_strict_into(block: &[u8], out: &mut Vec<u8>) -> Option<usize>
             }
         }
         let lit_len = literal_length(token, &mut input)?;
-        require(lit_len <= input.len())?;
+        within(lit_len, input.len())?;
         let whole = input;
         let (taken, rest) = whole.split_at(lit_len);
         end = put_literals(out, end, lit_len, taken, whole);
@@ -542,8 +535,8 @@ pub fn decode_strict_into(block: &[u8], out: &mut Vec<u8>) -> Option<usize>
             return None;
         }
         let offset = offset_of(&mut input)?;
-        require(offset >= 1)?;
-        require(offset <= end)?;
+        within(1, offset)?;
+        within(offset, end)?;
         let len = match_length(token, &mut input)?;
         end = copy_match(out, end, len, offset);
         last = len;

@@ -1,6 +1,6 @@
 # How a block becomes a prefix
 
-A block has two cursors. The input cursor points at the next unread byte. The output cursor `end` counts valid bytes in an initialized vector. Only `out[..end]` is the dictionary. The [loop](../src/lib.rt#L356) sets `end = 0` at the beginning of every call.
+A block has two cursors. The input cursor points at the next unread byte. The output cursor `end` counts valid bytes in an initialized vector. Only `out[..end]` is the dictionary. The [loop](../src/lib.rt) sets `end = 0` at the beginning of every call.
 
 ```mermaid
 flowchart TD
@@ -29,7 +29,7 @@ At exhaustion, `strict_tail` uses the final literal count already available in t
 
 ## Two short sequences in one iteration
 
-The [decoder](../src/lib.rt#L364) can share a bounds check across two sequences. Each can have up to 14 literals and a match of 4 to 32 bytes that fits within its distance. The offset must point into the logical prefix after those literals. The input needs 36 readable bytes including the first token, enough for two tokens, 28 literals, two offsets and two single-byte match extensions. The window needs room for 92 output bytes and 64 bytes of slack.
+The [decoder](../src/lib.rt) can share a bounds check across two sequences. Each can have up to 14 literals and a match of 4 to 32 bytes that fits within its distance. The offset must point into the logical prefix after those literals. The input needs 36 readable bytes including the first token, enough for two tokens, 28 literals, two offsets and two single-byte match extensions. The window needs room for 92 output bytes and 64 bytes of slack.
 
 The decoder reads the second token on a private cursor before writing the first sequence. It checks the second offset against the prefix **after** the first copy, so the second match can use the new bytes. If the second sequence needs the general parser, its token remains unread on the main cursor. If the first probe fails, parsing resumes just after the first token with the window unchanged.
 
@@ -44,7 +44,11 @@ copy 2       A B | A B A B . .
 copy 3       A B | A B A B A B
 ```
 
-A snapshot of six old bytes would read beyond the two-byte dictionary. For a match of at most 32 bytes that fits within its distance, `copy_short` can take one wide snapshot. Otherwise `copy` handles distances of at least 32 with two ordered 32-byte copies per iteration. At smaller distances, `repeat` expands the period and handles distance one with a fill. The [proofs](../proofs/Lz4.antt) relate each route to the byte-by-byte model.
+A snapshot of six old bytes would read beyond the two-byte dictionary. For a match of at most 32 bytes that fits within its distance, `copy_short` can take one wide snapshot. For distances of at least 32, `copy` can issue two ordered lanes per iteration. The second load sees the first store. For smaller distances `expand` handles distance one with a fill. Otherwise it doubles the available displacement after each partial lane. Once the displacement reaches 32, each iteration can commit a full lane using that fixed displacement.
+
+For example, distance 3 starts by committing 3, 6, 12 and 24 bytes, provided the match lasts that long. The next displacement is 48. Reading 48 bytes back has the same phase as reading 3 bytes back. Each load snapshots 32 initialized bytes. Only the committed prefix contributes to the dictionary.
+
+[Window.copy_periodic_correct](../specs/Window.antt) identifies byte `i` of the match with the byte at `start - distance + i % distance` in the original dictionary. The `Tile` invariant tracks that relation across partial and full lanes. [The implementation proofs](../proofs/Lz4.antt) project the resulting storage down to the requested length.
 
 ## Wide writes and slack
 
@@ -56,7 +60,7 @@ index    0                 end          n             n + 64
 
 Here n is the eventual output length. A short literal run can write 16 bytes when the input actually contains that many readable bytes. Only its declared length advances the cursor. Wide match copies obey the same prefix rule. No extra input padding is assumed.
 
-[make_room](../src/lib.rt#L229) checks addition before growth, preserves the existing prefix and provides space for the run and 64 bytes of slack. Its growth calculation checks a further margin of 128 bytes beyond the new end. If the calculation cannot be represented, the decoder falls back to exact append operations. See [verification](VERIFICATION.md) for the invariant.
+[make_room](../src/lib.rt) checks addition before growth, preserves the existing prefix and provides space for the run and 64 bytes of slack. Its growth calculation checks a further margin of 128 bytes beyond the new end. If the calculation cannot be represented, the decoder falls back to exact append operations. See [verification](VERIFICATION.md) for the invariant.
 
 ## Window lifetime
 

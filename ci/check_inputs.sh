@@ -6,7 +6,7 @@ sha256sum --strict --check delivery/inputs.sha256
 
 # Hashes alone cannot detect a new file picked up by a Rattle source glob.
 inputs=(.bazelignore .bazelrc .bazelversion .gitignore BUILD.bazel MODULE.bazel MODULE.bazel.lock
-        src specs proofs decompress reuse ci/BUILD.bazel ci/check.bzl ci/src ci/proofs benchmark/lz4*.[ch])
+        src specs proofs migration decompress reuse ci/BUILD.bazel ci/check.bzl ci/src ci/proofs benchmark/build.sh benchmark/lz4*.[ch])
 for dir in lemmas ci/specs ci/lemmas; do
     if [[ -d "$dir" ]]; then inputs+=("$dir"); fi
 done

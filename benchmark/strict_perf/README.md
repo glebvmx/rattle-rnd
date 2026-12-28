@@ -93,7 +93,7 @@ the default x86-64-v3 target of Rattle
 `f33002fbf311d44a0c1d4df229dbcbed5bdb06e401a992fb12f615fdc35747e0`).
 The pre-existing C control was built with GCC 14.2.0 (Debian 14.2.0-19),
 `-O3 -march=x86-64-v3 -mtune=generic -flto` and the project's
-[vendored reference](../lz4_reference.c). Its source driver SHA-256 is
+[liblz4 source](https://github.com/lz4/lz4/blob/dbf3c319f9f8afafc1ce69c56ba5f5040aef04d4/lib/lz4.c). Its source driver SHA-256 is
 `30c07b0a0caae80955537f9452efb3c6d26bd2a298146c4d3a78be9b5fe9b3f6`.
 
 ## Running another experiment
@@ -130,3 +130,57 @@ python3 "$tools/analyze.py" run/strict.csv
 
 Choose an available CPU with Linux frequency governor information in sysfs.
 Timing results are specific to the hardware, compiler and selected families.
+
+## Comparing a replacement with v0.1.4
+
+Use `--paired` for an independent implementation. Keep the v0.1.4 S1
+drivers, the C control and the original corpus. The sampler verifies their
+SHA-256 values against [the original run](../../docs/measurements/strict.json)
+and checks each input against its [manifest](../../docs/measurements/control.jsonl).
+Only the candidate needs new driver targets. Neither the historical library
+nor any benchmark executable is part of the distributed package.
+
+| Calls | Allocate and drop | Reuse |
+| --- | --- | --- |
+| v0.1.4 permissive | B | J |
+| v0.1.4 strict | S | T |
+| Candidate permissive | N | R |
+| Candidate strict | X | U |
+| liblz4 | | C |
+
+Run from a disposable candidate tree. Set `OLD` to the directory containing
+the saved v0.1.4 `perf` and `perf_strict` target directories. Set `C` to
+the C control's executable path and `CONTROL` to the corpus directory.
+
+```sh
+tools=benchmark/strict_perf
+bash "$tools/prepare.sh" candidate
+bazelisk build --lockfile_mode=error //perf:perf //perf_strict:perf_strict
+drivers=("$OLD/perf/perf" "$OLD/perf_strict/perf_strict"
+         bazel-bin/perf/perf bazel-bin/perf_strict/perf_strict "$C")
+inputs=("$CONTROL" docs/measurements/control.jsonl)
+python3 "$tools/measure.py" --paired "${drivers[@]}" "${inputs[@]}" ../trial1 --cpu 4
+python3 "$tools/analyze.py" --paired ../trial1/paired.csv
+```
+
+The paired time ratio BN is B time divided by N time, which equals N
+throughput divided by B throughput. The same direction applies to SX, JR
+and TU. Each mode must reach 98% of v0.1.4 by geometric mean of the 18
+cell medians, and 95% in every cell. Check the unrounded ratios. Each
+CSV must travel with its JSON metadata under the same basename.
+
+A borderline first series prints a second-run request and exits with
+status 2. This happens when a target lies in the 95% bootstrap interval
+for a mode or between the fifth and fourteenth paired ratios in a cell
+after sorting its 18 rounds. In that case run one additional balanced
+series with seed 5901 and combine all 36 rounds per cell.
+
+```sh
+python3 "$tools/measure.py" --paired --second "${drivers[@]}" "${inputs[@]}" ../trial2 --cpu 4
+python3 "$tools/analyze.py" --paired ../trial1/paired.csv ../trial2/paired.csv
+```
+
+The pooled analysis checks the two seeds, executable hashes and machine
+settings before reporting the final point estimates. A failed threshold
+exits with status 1. The original strict and prepass report remains available
+through the default commands above.

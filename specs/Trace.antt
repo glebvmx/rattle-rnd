@@ -8,9 +8,10 @@ use Rattle.lz4.specs.Lz4 as L
 use Rattle.lz4.specs.Strict as S
 from Rattle.lz4.specs.Parser use
     Parser, Turn, again, and_then, at_most, done, loop, next, peek, pure, require,
-    times, if◌then◌else◌, ◌==◌, ◌≤?◌, ◌>>=◌, ◌>>◌
+    if◌then◌else◌, ◌==◌, ◌≤?◌
 from Rattle.lz4.specs.Window use length-copy_back
-from native.List use length, length-append, length-eq-zero_iff
+from native.Decide use dec_le
+from native.List use length-take_of_le, take, length, length-append, length-eq-zero_iff
 from std.Bool use Bool, true, false
 from std.List use List, [], ◌++◌, ◌∷◌
 from std.Option use Option, some, none
@@ -41,20 +42,20 @@ prefix out ms = (out, record { matches = ms; last_token = 0; last_literals = [];
 -- Reuse only the byte-level grammar and copy semantics. A successful terminal
 -- sequence consumes the entire input, including any literal length extension.
 unfoldable pub step : State → Parser (Turn State)
-step s = do
-  token ← next
-  n ← L.literal_length token
-  lit ← L.literals n
-  let out = s.0 ++ lit
-  rest ← peek
-  let t : Trace = record { matches = s.1.matches; last_token = token; last_literals = lit; size = length out }
-  if length rest == 0 then pure (done (out, t)) else do
-    d ← L.offset_of
-    require (1 ≤? d)
-    require (d ≤? length out)
-    m ← L.match_length token
-    let event : Match = record { token = token; literals = lit; start = length out; distance = d; run = m }
-    pure (again (prefix (L.copy_back m d out) (event ∷ s.1.matches)))
+step s input =
+    and_then (next input) λ token header.
+    and_then (L.literal_length token header) λ n body.
+    and_then (L.literals n body) λ lit suffix.
+    let out = s.0 ++ lit in
+    let t : Trace = record { matches = s.1.matches; last_token = token; last_literals = lit; size = length out } in
+    and_then (peek suffix) λ rest.
+    if length rest == 0 then pure (done (out, t)) else λ src.
+      and_then (L.offset_of src) λ d after.
+      and_then (require (1 ≤? d) after) λ _ checked.
+      and_then (require (d ≤? length out) checked) λ _ extension.
+      and_then (L.match_length token extension) λ m tail.
+      let event : Match = record { token = token; literals = lit; start = length out; distance = d; run = m } in
+      some (again (prefix (L.copy_back m d out) (event ∷ s.1.matches)), tail)
 
 abbrev pub parse : Parser State
 parse = loop step (prefix [] [])
@@ -84,14 +85,11 @@ parts (some p) _ _ h = (p.0, p.1, refl, h)
 
 literal_count : (n : ℕ) (input lit rest : Bytes)
     → L.literals n input ≡ some (lit, rest) → length lit ≡ n
-unfolding times
-literal_count zero input lit rest h = cc
-literal_count (suc n) input lit rest h =
-    let (b, tail, _, first) = parts (next input) _ _ h in
-    let (bs, suffix, eq, value) = parts (times n next tail) _ _ first in
-    let e : length bs ≡ n = literal_count n tail bs suffix eq in
-    let list : lit ≡ b ∷ bs = cc in
-    ap length list ∙ ap suc e
+literal_count n input lit rest h = elim (dec_le n (length input)) [
+  yes fits ↦
+    let same : lit ≡ take n input = cc (L.slice_ok n input fits) in
+    ap length same ∙ length-take_of_le n input fits
+  | no short ↦ absurd (cc (L.slice_short n input omega)) ]
 
 -- At each extension byte the accumulated length can only increase.
 extended_lower_bound : (fuel base : ℕ) (input : Bytes) (m : ℕ) (rest : Bytes)

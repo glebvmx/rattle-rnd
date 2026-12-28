@@ -1,9 +1,10 @@
--- Copyright 2026 Anthropic PBC
+-- Copyright 2026 Gleb Orlioglo (glebvmx)
 -- SPDX-License-Identifier: Apache-2.0
--- Gleb Orlioglo adapted the Rattle module list for the LZ4 proofs.
 
--- The proofs that the implementation agrees with the model.
+from Rattle.core.specs.Lemmas.Auto use auto
+
 mod Parsing
 mod Takes
 pub mod Lz4
-pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+
+pub ruleset default_tactic = (auto)

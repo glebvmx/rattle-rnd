@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.5 (unreleased)
+
+- Replace the zlib-derived parser, match expansion and buffer proofs with a suffix cursor, a shared LZ4 sequence grammar and an indexed proof of periodic copying.
+- Check both policies against the pinned 0.1.4 models in a development-only Bazel target. Keep the public API, permissive CLI and reuse contract.
+- Test periods 1 through 65 around lane and length boundaries. Fetch the reference C implementation only for comparisons and link to the pinned block format.
+- Document the earlier adaptations and the missing Zlib notice in the [source map](docs/AUTHORSHIP.md).
+
 ## v0.1.4
 
 - Add `decode_strict`, `decode_strict_with_capacity` and `decode_strict_into` for independent raw blocks. The existing API and command-line defaults retain permissive endings.

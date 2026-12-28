@@ -1,230 +1,168 @@
 -- Copyright 2026 Gleb Orlioglo (glebvmx)
--- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- rattle-rnd adapted the window operations and proofs below for LZ4.
 
--- The output window: one list written over a part of another, and a match's copy.
---
--- Adapted from the zlib example of Rattle: examples/zlib/lemmas/specs/Paste.antt,
--- examples/zlib/lemmas/specs/Base/Lists.antt,
--- examples/zlib/common/proofs/Lemmas/Output.antt,
--- examples/zlib/common/proofs/Invariants/Output.antt and examples/zlib/bytes/proofs/Words.antt.
+-- LZ4's output is periodic starting at the first byte of the source.
+-- This description only looks at the immutable input to the match.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Prim.Native.Nat use min, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
 from Rattle.lz4.specs.Lz4 use copy_back
 from native.Decide use dec_le
-use native.List as N
 from native.List use
-    drop, drop-drop, drop_left, elements, get_or, get_or-drop, get_or-take, length, length-append,
-    length-drop, length-replicate, length-take_of_le as length-take-le, lengths, replicate, take,
-    take-add, take-append-drop, take-append_of_le as take-append-le, take-suc, take-take, take_left
-from native.Nat use add-zero, add_assoc
-from native.Numerals use add-one
-from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
+    take, drop, get_or, length, replicate, get_or-take, get_or-append,
+    length-take_of_le as length-take-le, ext_get_or, lengths, elements
+from native.Nat use mod-eq_of_lt, mod-one, add-mod_right, add-mul-mod_self_right, one-mul
+from std.List use List, [], ◌++◌, ◌∷◌
 from std.Option use Option, none, some
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
--- ---- parts of lists
+abbrev Bytes : Type 0
+Bytes = List ℕ
 
--- the n elements from i on
-abbrev pub chunk : (i n : ℕ) → List ℕ → List ℕ
-chunk i n xs = take n (drop i xs)
+abbrev pub paste : ℕ → Bytes → Bytes → Bytes
+paste pos storage part = (take pos storage ++ part) ++ drop (pos + length part) storage
 
-pub length-chunk : (i n : ℕ) (xs : List ℕ) → i + n ≤ length xs → length (chunk i n xs) ≡ n
-length-chunk i n xs h = length-take-le n (drop i xs) (omega (length-drop i xs))
+pub take-take-le : (a b : ℕ) (xs : Bytes) → a ≤ b → take a (take b xs) ≡ take a xs
+take-take-le a b xs within =
+    ext_get_or 0 _ _ (omega lengths) λ i hi. grind (elements, lengths)
 
-pub get_or-chunk : (i n : ℕ) (xs : List ℕ) (k : ℕ) → k < n → get_or (chunk i n xs) k 0 ≡ get_or xs (i + k) 0
-get_or-chunk i n xs k lt = get_or-take n (drop i xs) k 0 lt ∙ get_or-drop i xs k 0
+pub take-paste_part : (p : ℕ) (xs ys : Bytes) → p + length ys ≤ length xs
+    → (k : ℕ) → k ≤ length ys → take (p + k) (paste p xs ys) ≡ take p xs ++ take k ys
+take-paste_part p xs ys room k count =
+    ext_get_or 0 _ _ (omega lengths) λ i hi. grind (elements, lengths)
 
-pub get_or-replicate : (n i : ℕ) (a d : ℕ) → i < n → get_or (replicate n a) i d ≡ a
-get_or-replicate n i a d lt = N.get_or-replicate a d n lt
-
-pub take-take-le : (m n : ℕ) (l : List ℕ) → m ≤ n → take m (take n l) ≡ take m l
-take-take-le m n l h = take-take m n l ∙ ap (λ (k : ℕ). take k l) omega
-
-pub take_at : (p q : List ℕ) (n : ℕ) → length p ≡ n → take n (p ++ q) ≡ p
-take_at p q n e = subst (λ (k : ℕ). take k (p ++ q) ≡ p) e (take_left p q)
-
-pub take-append-add : (xs ys : List ℕ) (n : ℕ) → take (length xs + n) (xs ++ ys) ≡ xs ++ take n ys
-take-append-add xs ys n =
-    take-add (length xs) n (xs ++ ys) ∙ λ i. take_left xs ys i ++ take n (drop_left xs ys i)
-
-pub split {ℓ} : {X : Type ℓ} (a b : ℕ) → (a ≤ b → X) → (b < a → X) → X
-split a b f g = elim (dec_le a b) [ yes h ↦ f h | no h ↦ g omega ]
-
--- ---- writing over a part
-
--- `whole`, with `part` written over it from `at` on
-abbrev pub paste : (at : ℕ) (whole part : List ℕ) → List ℕ
-paste at whole part = take at whole ++ part ++ drop (at + length part) whole
-
-mod _ (at : ℕ) (whole part : List ℕ) (fits : at + length part ≤ length whole) where
-  pub get_or-paste_below : (k : ℕ) → k < at → get_or (paste at whole part) k 0 ≡ get_or whole k 0
-  get_or-paste_below k h = grind (lengths, elements)
-
-  pub get_or-paste_at : (k : ℕ)
-      → at ≤ k
-      → k < at + length part
-      → get_or (paste at whole part) k 0 ≡ get_or part (k - at) 0
-  get_or-paste_at k l h = grind (lengths, elements)
-
-  pub take-paste :
-      (n : ℕ) → n ≡ at + length part → take n (paste at whole part) ≡ take at whole ++ part
-  take-paste n e = take_at (take at whole ++ part) _ n (omega lengths)
-
-  pub take-paste_below : (n : ℕ) → n ≤ at → take n (paste at whole part) ≡ take n whole
-  take-paste_below n h =
-      take-append-le n (take at whole ++ part) _ (omega lengths)
-      ∙ take-append-le n (take at whole) part (omega lengths)
-      ∙ take-take-le n at whole h
-
-  pub take-paste_part :
-      (k : ℕ) → k ≤ length part → take (at + k) (paste at whole part) ≡ take at whole ++ take k part
-  take-paste_part k h =
-      take-append-le (at + k) (take at whole ++ part) _ (omega lengths)
-      ∙ ap (λ (n : ℕ). take (n + k) (take at whole ++ part)) (sym (length-take-le at whole omega))
-      ∙ take-append-add (take at whole) part k
-
--- A chunk read from one place and written to another.
-pub copied : (n from to : ℕ) (old middle new chunk : List ℕ)
-    → chunk ≡ take n (drop from old)
-    → length chunk ≡ n
-    → middle ≡ take from old ++ chunk ++ drop (from + n) old
-    → new ≡ take to middle ++ chunk ++ drop (to + n) middle
-    → new ≡ paste to old (take n (drop from old))
-copied n from to old middle new chunk read long kept written =
-    grind_qf (take-add from n old, take-append-drop (from + n) old)
-
--- ---- a match's copy
-
-pub copy_adds : (n d : ℕ) (out : List ℕ)
-    → (tail : List ℕ) × (copy_back n d out ≡ out ++ tail) × (length tail ≡ n)
+pub length-copy_back : (n d : ℕ) (xs : Bytes) → length (copy_back n d xs) ≡ length xs + n
 unfolding copy_back
-copy_adds zero d out = ([], sym (append-nil out), refl)
-copy_adds (suc n) d out =
-    let b : ℕ = get_or out (length out - d) zero in
-    let rest = copy_adds n d (out ++ [ b ]) in
-    (b ∷ rest.0, rest.1 ∙ append_assoc out [ b ] rest.0, ap suc rest.2)
+length-copy_back zero d xs = omega
+length-copy_back (suc n) d xs =
+    let ys = xs ++ [ get_or xs (length xs - d) 0 ] in
+    omega (lengths, length-copy_back n d ys)
 
-pub length-copy_back : (n d : ℕ) (out : List ℕ) → length (copy_back n d out) ≡ length out + n
-length-copy_back n d out =
-    let c = copy_adds n d out in omega (ap length c.1, length-append out c.0, c.2)
+-- Before base, keep each index. From base on, wrap at the period.
+abbrev phase : ℕ → ℕ → ℕ → ℕ
+phase base d i = min i base + ((i - base) % d)
 
--- Each of the n bytes from t on is the one d back.
-pub copies : (n : ℕ) (w : List ℕ) (d t : ℕ)
-    → 1 ≤ d
-    → d ≤ t
-    → t + n ≤ length w
-    → ((k : ℕ) → t ≤ k → k < t + n → get_or w k 0 ≡ get_or w (k - d) 0)
-    → copy_back n d (take t w) ≡ take (t + n) w
-unfolding copy_back
-copies zero w d t pos within inside h = ap (λ (k : ℕ). take k w) omega
-copies (suc n) w d t pos within inside h =
-    let byte : get_or (take t w) (length (take t w) - d) 0 ≡ get_or w t 0 =
-      ap (λ (k : ℕ). get_or (take t w) (k - d) 0) (length-take-le t w omega)
-      ∙ get_or-take t w (t - d) 0 omega
-      ∙ sym (h t omega omega) in
-    ap (copy_back n d) (ap (λ (b : ℕ). take t w ++ [ b ]) byte ∙ sym (take-suc w t 0 omega))
-    ∙ copies n w d (suc t) pos omega omega (λ k lo hi. h k omega omega)
-    ∙ ap (λ (k : ℕ). take k w) omega
+-- This predicate does not constrain any part of the dirty suffix.
+abbrev pub Tile : Bytes → ℕ → ℕ → Bytes → ℕ → Type 0
+Tile raw start d now cursor =
+    (i : ℕ) → i < cursor → get_or now i 0 ≡ get_or raw (phase (start - d) d i) 0
 
--- The window has the old output, up to `end`, and then up to `to` each byte is the one d back.
-pub record Copied (old : List ℕ) (end d : ℕ) (w : List ℕ) (to : ℕ) : Type 0 where
-  pub after : end ≤ to
-  pub kept : take end w ≡ take end old
-  pub repeats : (k : ℕ) → end ≤ k → k < to → get_or w k 0 ≡ get_or w (k - d) 0
+mod _ (raw : Bytes) (start d : ℕ) (positive : 1 ≤ d) (valid : d ≤ start) where
+  pub seed : Tile raw start d raw start
+  seed i lo =
+      let r : (i - (start - d)) % d ≡ i - (start - d) = mod-eq_of_lt omega in
+      ap (λ k. get_or raw k 0) omega
 
--- A match is copied in chunks, each from a whole number of periods back.
-pub copied_none : (old : List ℕ) (end d : ℕ) → Copied old end d old end
-copied_none old end d = record { after = omega; kept = refl; repeats = λ k a b. absurd omega }
+  -- An entire stripe can be copied from any earlier period, provided
+  -- the committed part was already written before loading the stripe.
+  shift : (src dst m : ℕ) → start - d ≤ src → dst ≡ src + m * d
+      → phase (start - d) d src ≡ phase (start - d) d dst
+  shift src dst m from step =
+      let distance : dst - (start - d) ≡ (src - (start - d)) + m * d = omega in
+      let turn = ap (λ k. k % d) distance ∙ add-mul-mod_self_right _ m d in
+      omega
 
-pub copied_byte : (old : List ℕ) (end run : ℕ)
-    → 1 ≤ end
-    → end + run ≤ length old
-    → Copied old end 1 (paste end old (replicate run (get_or old (end - 1) 0))) (end + run)
-copied_byte old end run positive room =
-    let part = replicate run (get_or old (end - 1) 0) in
-    let long : length part ≡ run = length-replicate _ _ in
-    let fits : end + length part ≤ length old = omega in
-    let at : (k : ℕ)
-        → end ≤ k
-        → k < end + run
-        → get_or (paste end old part) k 0 ≡ get_or old (end - 1) 0 =
-      λ k a b. get_or-paste_at end old part fits k a omega ∙ get_or-replicate run _ _ 0 omega in
-    record {
-      after = omega;
-      kept = take-paste_below end old part fits end omega;
-      repeats = λ k a b.
-          at k a b
-          ∙ sym (
-              split end (k - 1) (λ h. at _ h omega)
-                λ h. get_or-paste_below end old part fits _ h ∙ ap (λ i. get_or old i 0) omega);
-    }
-
-mod _ {old w : List ℕ} {end d to : ℕ} (c : Copied old end d w to) (near : d ≤ end) where
-  periods : (m k : ℕ) → end ≤ k + d → k + m * d < to → get_or w (k + m * d) 0 ≡ get_or w k 0
-  periods zero k a b = ap (λ i. get_or w i 0) omega
-  periods (suc m) k a b = c.repeats _ omega b ∙ ap (λ i. get_or w i 0) omega ∙ periods m k a omega
-
-  pub copied_more : (m n size from : ℕ) {new : List ℕ}
-      → new ≡ paste to w (chunk from size w)
-      → from + m * d + d ≡ to
-      → end ≤ from + d
-      → n ≤ size
-      → from + n ≤ to
-      → to + size ≤ length w
-      → Copied old end d new (to + n)
-  copied_more m n size from is back inside few apart room =
-      let part = chunk from size w in
-      let long : length part ≡ size = length-chunk from size w omega in
-      let fits : to + length part ≤ length w = omega in
-      let below = get_or-paste_below to w part fits in
-      let at : (k : ℕ)
-          → to ≤ k
-          → k < to + n
-          → get_or (paste to w part) k 0 ≡ get_or w (from + (k - to)) 0 =
-        λ k a b. get_or-paste_at to w part fits k a omega ∙ get_or-chunk from size w _ omega in
-      rw is (record {
-        after = omega c.after;
-        kept = take-paste_below to w part fits end c.after ∙ c.kept;
-        repeats = λ k a b.
-            split to k
-              (λ fresh.
-                at k fresh b
-                ∙ split to (k - d)
-                    (λ both.
-                      c.repeats _ omega omega
-                      ∙ ap (λ i. get_or w i 0) omega
-                      ∙ sym (at _ both omega))
-                    λ one.
-                      sym (below _ one ∙ ap (λ i. get_or w i 0) omega ∙ periods m _ omega omega))
-              λ neither. below k neither ∙ c.repeats k a neither ∙ sym (below _ omega);
-      })
-
-  pub copied_all : (run : ℕ)
-      → (1 ≤ run → 1 ≤ d)
-      → end + run ≤ to
-      → end + run ≤ length w
-      → take (end + run) w ≡ copy_back run d (take end old)
+  -- Extend the pointwise invariant through the byte recurrence in the
+  -- specification. The history may already contain a partial match.
+  extend : (n : ℕ) (history : Bytes)
+      → start ≤ length history
+      → Tile raw start d history (length history)
+      → (length (copy_back n d history) ≡ length history + n)
+          × Tile raw start d (copy_back n d history) (length history + n)
   unfolding copy_back
-  copied_all zero positive reached room = rw add-zero c.kept
-  copied_all (suc n) positive reached room =
-      rw (← c.kept)
-        (sym (copies (suc n) w d end (positive omega) near room λ k a b. c.repeats k a omega))
+  extend zero history long h = (omega, λ i bound. h i omega)
+  extend (suc n) history long h =
+      let p = length history in
+      let b = get_or history (p - d) 0 in
+      let more = history ++ [ b ] in
+      let next : Tile raw start d more (length more) =
+        λ i bound. elim (dec_le p i) [
+          | no before ↦ get_or-append history [ b ] 0 i omega ∙ h i omega
+          | yes after ↦
+              let at : i ≡ p = omega lengths in
+              let appended : get_or more i 0 ≡ b = grind (elements, lengths) in
+              let align = shift (p - d) i 1 omega (omega (one-mul d)) in
+              appended ∙ h (p - d) omega ∙ ap (λ k. get_or raw k 0) align
+        ] in
+      let (total, ok) = extend n more (omega lengths) next in
+      (omega lengths, λ i bound. ok i (omega lengths))
 
-pub copied_twice : {old w middle new : List ℕ} {end d to : ℕ}
-    → Copied old end d w to
-    → d ≤ end
-    → middle ≡ paste to w (chunk (to - d) 32 w)
-    → new ≡ paste (to + 32) middle (chunk (to + 32 - d) 32 middle)
-    → 32 ≤ d
-    → to + 32 ≤ length w
-    → to + 64 ≤ length middle
-    → Copied old end d new (to + 64)
-copied_twice {to = to} c near first second far room more =
-    let once = copied_more c near 0 32 32 _ first omega omega omega omega room in
-    rw (add_assoc to 32 32) at
-      (copied_more once near 0 32 32 _ second omega omega omega omega omega)
+  pub model : start ≤ length raw
+      → (n : ℕ)
+      → (length (copy_back n d (take start raw)) ≡ start + n)
+          × Tile raw start d (copy_back n d (take start raw)) (start + n)
+  model room n =
+      let front = take start raw in
+      let begin : Tile raw start d front (length front) =
+        λ i below. get_or-take start raw i 0 (omega lengths) ∙ seed i (omega lengths) in
+      let (total, ready) = extend n front (omega lengths) begin in
+      (omega lengths, λ i inside. ready i (omega lengths))
+
+  pub copy_periodic_correct : start ≤ length raw → (n i : ℕ) → i < n
+      → get_or (copy_back n d (take start raw)) (start + i) 0
+        ≡ get_or raw (start - d + i % d) 0
+  copy_periodic_correct room n i lt =
+      let index : start + i - (start - d) ≡ i + d = omega in
+      let wraps = ap (λ k. k % d) index ∙ add-mod_right i d in
+      (model room n).1 (start + i) omega ∙ ap (λ k. get_or raw k 0) omega
+
+  pub finish : start ≤ length raw → (n : ℕ) (now : Bytes) (cursor : ℕ)
+      → Tile raw start d now cursor → start + n ≤ cursor → start + n ≤ length now
+      → take (start + n) now ≡ copy_back n d (take start raw)
+  finish first n now cursor tile reached room =
+      let (total, proof) = model first n in
+      ext_get_or 0 _ _ (omega lengths) λ i hi.
+        get_or-take (start + n) now i 0 (omega lengths) ∙ tile i (omega lengths) ∙ sym (proof i (omega lengths))
+
+  pub stripe : {now later : Bytes} {cursor : ℕ} → Tile raw start d now cursor
+      → (m src width : ℕ)
+      → start - d ≤ src → cursor ≡ src + m * d
+      → src + width ≤ cursor → width ≤ 32 → cursor + 32 ≤ length now
+      → later ≡ paste cursor now (take 32 (drop src now))
+      → Tile raw start d later (cursor + width)
+  stripe {now} {later} {cursor} old m src width inside turn ready size room write i lt =
+      elim (dec_le cursor i) [
+        | no before ↦
+            let unchanged : get_or later i 0 ≡ get_or now i 0 =
+              rw write (grind (elements, lengths)) in
+            unchanged ∙ old i omega
+        | yes after ↦
+            let source = src + (i - cursor) in
+            let loaded : get_or later i 0 ≡ get_or now source 0 =
+              rw write (grind (elements, lengths)) in
+            let aligned = shift source i m omega omega in
+            loaded ∙ old source omega ∙ ap (λ k. get_or raw k 0) aligned
+      ]
+
+pub single_lane : (raw now : Bytes) (start d n : ℕ)
+    → start + 32 ≤ length raw → start + 32 ≤ length now
+    → n ≤ 32 → n ≤ d → d ≤ start
+    → now ≡ paste start raw (take 32 (drop (start - d) raw))
+    → take (start + n) now ≡ copy_back n d (take start raw)
+unfolding copy_back
+single_lane raw now start d n size room short fits near moved =
+    elim (dec_le 1 d) [
+      | no empty ↦
+          let zero_size : n ≡ 0 = omega in
+          rw (zero_size, moved)
+            (ext_get_or 0 _ _ (omega lengths) λ i hi. grind (elements, lengths))
+      | yes valid ↦
+          let tile = seed raw start d valid near in
+          let next = stripe raw start d valid near tile 1 (start - d) n
+              omega (omega (one-mul d)) omega short size moved in
+          finish raw start d valid near omega n now _ next omega omega
+    ]
+
+pub constant : (raw : Bytes) (start n : ℕ) → 1 ≤ start → start + n ≤ length raw
+    → Tile raw start 1 (paste start raw (replicate n (get_or raw (start - 1) 0))) (start + n)
+constant raw start n before room i hi =
+    elim (dec_le start i) [
+      | no prior ↦
+          let h = seed raw start 1 omega before i omega in
+          grind (elements, lengths)
+      | yes after ↦
+          let k : phase (start - 1) 1 i ≡ start - 1 = omega (mod-one (i - (start - 1))) in
+          rw k (grind (elements, lengths))
+    ]
 
 -- The caller owns the storage. Only this projection is the result.
 abbrev pub view : Option ℕ → List ℕ → Option (List ℕ)

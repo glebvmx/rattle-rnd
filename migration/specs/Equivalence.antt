@@ -1,0 +1,196 @@
+-- Copyright 2026 Gleb Orlioglo (glebvmx)
+-- SPDX-License-Identifier: Apache-2.0
+
+-- Compare the two grammars on every list, including finite truncations.
+-- The legacy modules exist only in this proof's temporary workspace.
+from Prim.Native.Nat use ℕ, zero, suc, ◌+◌, ◌≤◌, ◌<◌
+from Rattle.lz4.specs.Parser use Cursor, Parser, Turn, again, done, at_most, and_then,
+    if◌then◌else◌, ◌==◌, ◌≤?◌, require, next
+use Rattle.lz4.specs.Lz4 as L
+use Rattle.lz4.specs.Strict as S
+use Rattle.compat.specs.V014Parser as Old
+use Rattle.compat.specs.V014Lz4 as P14
+use Rattle.compat.specs.V014Strict as S14
+from native.Decide use dec_le
+from native.List use length, take, drop
+from std.Bool use Bool, true, false
+from std.List use [], ◌∷◌, ◌++◌
+from std.Option use none, some, Option
+from std.Path use refl, sym, ap, ◌≡◌, ◌∙◌
+
+-- The new cursor consumes all literals at once. The old grammar made
+-- n independent byte reads and could stop partway through a run.
+slice_agrees : (n : ℕ) (src : Cursor) → L.literals n src ≡ P14.literals n src
+unfolding Old.times Old.next Old.and_then
+slice_agrees zero src = L.slice_ok 0 src omega
+slice_agrees (suc n) [] = L.slice_short (suc n) [] omega
+slice_agrees (suc n) (b ∷ tail) = elim (dec_le n (length tail)) [
+  yes enough ↦
+    let bytes = sym (slice_agrees n tail) ∙ L.slice_ok n tail enough in
+    rw (bytes, L.slice_ok (suc n) (b ∷ tail) omega)
+  | no short ↦
+    let absent = sym (slice_agrees n tail) ∙ L.slice_short n tail omega in
+    rw (absent, L.slice_short (suc n) (b ∷ tail) omega)
+]
+
+copy_agrees : (n d : ℕ) (xs : Cursor) → L.copy_back n d xs ≡ P14.copy_back n d xs
+unfolding L.copy_back P14.copy_back
+copy_agrees zero _ _ = refl
+copy_agrees (suc n) d xs = copy_agrees n d (L.feedback d xs)
+
+offset_agrees : (src : Cursor) → L.offset_of src ≡ P14.offset_of src
+unfolding L.offset_of P14.offset_of next Old.next and_then Old.and_then
+offset_agrees [] = refl
+offset_agrees (_ ∷ []) = refl
+offset_agrees (_ ∷ _ ∷ _) = refl
+
+byte_agrees : (src : Cursor) → next src ≡ Old.next src
+unfolding next Old.next
+byte_agrees [] = refl
+byte_agrees (_ ∷ _) = refl
+
+guard_agrees : (c : Bool) (src : Cursor) → require c src ≡ Old.require c src
+unfolding if◌then◌else◌ Old.if◌then◌else◌
+guard_agrees true _ = refl
+guard_agrees false _ = refl
+
+-- Representation change for machine transitions. In the new model the
+-- terminal bit is paired with the state. The unread suffix is preserved.
+mod _ {X : Type 0} where
+  abbrev New : Type 0
+  New = Option (Turn X × Cursor)
+
+  abbrev Prior : Type 0
+  Prior = Option (Old.Turn X × Cursor)
+
+  unfoldable translate : Prior → New
+  translate none = none
+  translate (some (Old.again s, rest)) = some (again s, rest)
+  translate (some (Old.done s, rest)) = some (done s, rest)
+
+  abbrev Same : New → Prior → Type 0
+  Same result legacy = result ≡ translate legacy
+
+  -- Failed reads are synchronized too. Later reads only have to agree
+  -- for a shared field value and a shared suffix.
+  read_field : {A : Type 0} {a b : Option (A × Cursor)}
+      {f : A → Cursor → New} {g : A → Cursor → Prior}
+      → a ≡ b → ((value : A) (rest : Cursor) → Same (f value rest) (g value rest))
+      → Same (and_then a f) (Old.and_then b g)
+  unfolding and_then Old.and_then translate
+  read_field {a = none} equal _ = rw (← equal)
+  read_field {a = some p} equal more = rw (← equal) (more p.0 p.1)
+
+  split : (test : Bool) (src : Cursor)
+      {f g : Cursor → New} {h k : Cursor → Prior}
+      → Same (f src) (h src) → Same (g src) (k src)
+      → Same ((if test then f else g) src) (Old.if◌then◌else◌ test h k src)
+  unfolding if◌then◌else◌ Old.if◌then◌else◌
+  split true _ ok _ = ok
+  split false _ _ other = other
+
+  -- A pair of matching transitions reaches equal results at every fuel
+  -- level. No progress or well-formedness premise is required here.
+  mod _ (now : X → Parser (Turn X)) (before : X → Old.Parser (Old.Turn X))
+        (agree : (s : X) (src : Cursor) → Same (now s src) (before s src)) where
+    unfolding at_most Old.at_most and_then Old.and_then translate
+    machine : (n : ℕ) (s : X) (src : Cursor)
+        → at_most now n (again s) src ≡ Old.at_most before n (Old.again s) src
+    machine zero _ _ = refl
+    machine (suc n) s src = rw (agree s src) (resume (machine n) (before s src))
+      where
+        resume : ((x : X) (rest : Cursor) → at_most now n (again x) rest
+                    ≡ Old.at_most before n (Old.again x) rest)
+            → (r : Prior)
+            → and_then (translate r) (at_most now n) ≡ Old.and_then r (Old.at_most before n)
+        resume _ none = refl
+        resume _ (some (Old.done x, ys)) = refl
+        resume recur (some (Old.again x, ys)) = recur x ys
+
+extension_step : (total : ℕ) (src : Cursor) → Same (L.next_byte total src) (P14.next_byte total src)
+unfolding L.next_byte P14.next_byte if◌then◌else◌ Old.if◌then◌else◌ translate
+extension_step total src =
+    read_field (byte_agrees src) λ b tail.
+    read_field (guard_agrees (total + b ≤? L.max_length) tail) λ _ rest.
+    by (b == 255) b rest
+  where
+    by : (c : Bool) (b : ℕ) (rest : Cursor)
+        → Same (some ((if c then again (total + 255) else done (total + b)), rest))
+               (some (Old.if◌then◌else◌ c (Old.again (total + 255)) (Old.done (total + b)), rest))
+    by true _ _ = refl
+    by false _ _ = refl
+
+extended : (base : ℕ) (src : Cursor) → L.extended base src ≡ P14.extended base src
+extended base src = machine L.next_byte P14.next_byte extension_step (suc (length src)) base src
+
+lit_size : (t : ℕ) (src : Cursor) → L.literal_length t src ≡ P14.literal_length t src
+unfolding L.literal_length P14.literal_length if◌then◌else◌ Old.if◌then◌else◌
+lit_size t src = by (L.literal_field t == 15) refl
+  where
+    by : (c : Bool) → (L.literal_field t == 15) ≡ c → L.literal_length t src ≡ P14.literal_length t src
+    by true e = rw e (extended 15 src)
+    by false e = rw e
+
+match_size : (t : ℕ) (src : Cursor) → L.match_length t src ≡ P14.match_length t src
+unfolding L.match_length P14.match_length if◌then◌else◌ Old.if◌then◌else◌
+match_size t src = by (L.match_field t == 15) refl
+  where
+    by : (c : Bool) → (L.match_field t == 15) ≡ c → L.match_length t src ≡ P14.match_length t src
+    by true e = rw e (extended 19 src)
+    by false e = rw e
+
+permissive_step : (prefix src : Cursor) → Same (L.next_sequence prefix src) (P14.next_sequence prefix src)
+unfolding L.next_sequence P14.next_sequence and_then Old.and_then translate
+permissive_step prefix src =
+    read_field (byte_agrees src) λ t header.
+    read_field (lit_size t header) λ n body.
+    read_field (slice_agrees n body) λ lit rest.
+    split (length rest == 0) rest refl (
+      read_field (offset_agrees rest) λ d tail.
+      read_field (guard_agrees (1 ≤? d) tail) λ _ low.
+      read_field (guard_agrees (d ≤? length (prefix ++ lit)) low) λ _ checked.
+      read_field (match_size t checked) λ m last.
+      rw (copy_agrees m d (prefix ++ lit)))
+
+strict_step : (s : S.State) (src : Cursor) → Same (S.next_sequence s src) (S14.next_sequence s src)
+unfolding S.next_sequence S14.next_sequence and_then Old.and_then translate
+strict_step s src =
+    read_field (byte_agrees src) λ t header.
+    read_field (lit_size t header) λ n body.
+    read_field (slice_agrees n body) λ lit rest.
+    split (length rest == 0) rest refl (
+      read_field (offset_agrees rest) λ d tail.
+      read_field (guard_agrees (1 ≤? d) tail) λ _ low.
+      read_field (guard_agrees (d ≤? length (s.0 ++ lit)) low) λ _ checked.
+      read_field (match_size t checked) λ m last.
+      rw (copy_agrees m d (s.0 ++ lit)))
+
+pub legacy_permissive_equivalence : (b : Cursor) → L.decode b ≡ P14.decode b
+unfolding L.decode P14.decode
+legacy_permissive_equivalence b =
+    let same : L.sequences b ≡ P14.sequences b =
+        machine L.next_sequence P14.next_sequence permissive_step (suc (length b)) [] b in
+    rw same
+
+branch : {A : Type 0} (c : Bool) (x y : A)
+    → (if c then x else y) ≡ Old.if◌then◌else◌ c x y
+unfolding if◌then◌else◌ Old.if◌then◌else◌
+branch true _ _ = refl
+branch false _ _ = refl
+
+ending : (m l : ℕ) → S.allowed m l ≡ S14.allowed m l
+unfolding S.allowed S14.allowed
+ending m l =
+    rw (branch (5 ≤? l) (12 ≤? (m + l)) false, branch (m == 0) true _)
+
+finish : (r : Option (S.State × Cursor)) → S.finish r ≡ S14.finish r
+unfolding S.finish S14.finish
+finish none = refl
+finish (some p) = rw (ending p.0.1.0 p.0.1.1) (branch _ _ _)
+
+pub legacy_strict_equivalence : (b : Cursor) → S.decode b ≡ S14.decode b
+unfolding S.decode S14.decode
+legacy_strict_equivalence b =
+    let same : S.sequences b ≡ S14.sequences b =
+        machine S.next_sequence S14.next_sequence strict_step (suc (length b)) ([], (0, 0)) b in
+    ap S.finish same ∙ finish (S14.sequences b)

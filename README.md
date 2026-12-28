@@ -6,11 +6,11 @@
 
 Supply a **raw LZ4 block**. A framed `.lz4` file needs a frame reader first. This research implementation has no output quota. Use bounded, trusted inputs.
 
-**Version 0.1.4** adds an opt-in strict policy. The default API and CLI keep accepting the same blocks as 0.1.3. Read [Two Blocks, One Output](docs/STRICT_LZ4.md) for a worked counterexample, the AnTT proof and measurements.
+**0.1.5 is a development candidate.** It replaces the parser, window proofs and match copier. [Two AnTT theorems](docs/VERIFICATION.md#compatibility-with-014) compare both decoding policies with the released 0.1.4 model. All six entry points and the permissive CLI default stay the same. Read [Two Blocks, One Output](docs/STRICT_LZ4.md) for a worked counterexample, the AnTT proof and measurements.
 
 ## Use as a library
 
-The [0.1.4 release](https://github.com/glebvmx/rattle-rnd/releases/tag/v0.1.4) contains the source-only Bazel module. Check [Rattle on Legs](https://rattle.onle.gs/m/rattle_lz4_block/) for available versions. If 0.1.4 is not yet listed, use the [local override](docs/API.md#using-a-local-copy) with the extracted archive. In your Rattle project's `.bazelrc`, list the Bazel Central Registry (BCR) first. Bazel then checks Rattle on Legs for module versions missing from the BCR, including this decoder.
+To try this checkout, use a [local override for 0.1.5](docs/API.md#using-a-local-copy). The [0.1.4 release](https://github.com/glebvmx/rattle-rnd/releases/tag/v0.1.4) contains the source-only Bazel module. Check [Rattle on Legs](https://rattle.onle.gs/m/rattle_lz4_block/) for available versions. If 0.1.4 is not yet listed, use the [local override](docs/API.md#using-a-local-copy) with the extracted archive and substitute 0.1.4 in the module version and path. In your Rattle project's `.bazelrc`, list the Bazel Central Registry (BCR) first. Bazel then checks Rattle on Legs for module versions missing from the BCR, including this decoder.
 
 ```text
 common --registry=https://bcr.bazel.build
@@ -106,21 +106,21 @@ Next, [connect the matching Rattle sources](docs/DEVELOPMENT.md#the-compiler-fro
 
 ## Reproduce the checks
 
-Set up the [pinned Rattle toolchain](docs/DEVELOPMENT.md#building), GCC and Python 3. From the repository root, run
+Set up the [pinned Rattle toolchain](docs/DEVELOPMENT.md#building), GCC, curl and Python 3. From the repository root, run
 
 ```sh
 bash ci/check.sh
-bazelisk build --lockfile_mode=error //ci:proofs
+bazelisk build --lockfile_mode=error //ci:proofs //migration:proofs
 sha256sum --strict --check delivery/proofs.sha256
 bazelisk test --lockfile_mode=error --test_output=errors //ci:decode_test
 ```
 
-The script checks the source list and hashes directly on disk, then builds both test programs. It also works in an unpacked release without Git metadata. It compares the model and decoder with liblz4, then tests buffer reuse against the model. Bazel also checks the [proofs](docs/VERIFICATION.md#checking-a-release) and runs the native decoder tests.
+The script checks the source list and hashes directly on disk, then builds both test programs. It also works in an unpacked release without Git metadata. It downloads and verifies two pinned liblz4 source files in temporary storage for differential tests. Only the migration check needs the historical source archive. Neither dependency is needed to decode a block. Bazel also checks the [proofs](docs/VERIFICATION.md#checking-a-release) and runs the native decoder tests.
 
 ## Credits
 
 Thanks to [papaonlegs](https://github.com/papaonlegs) for packaging the Bazel module, independently testing it in a clean project and [listing it on Rattle on Legs](https://github.com/glebvmx/rattle-rnd/issues/9#issuecomment-8098611604).
 
-Gleb Orlioglo developed this LZ4 decoder and its strict block model. The project uses the [Rattle toolchain](https://github.com/anthropics/rattle/tree/3237c1496bb7566637d2bacf51c67d8c984d4e56) and adapts parts of its zlib example, including three output routines from its zlib-ng port. See the [authorship and source map](docs/AUTHORSHIP.md) for contributions, changes and license notices.
+Gleb Orlioglo developed this LZ4 decoder and its strict block model. The project uses the [Rattle toolchain](https://github.com/anthropics/rattle/tree/3237c1496bb7566637d2bacf51c67d8c984d4e56) as an external dependency. Version 0.1.4 used parts of the zlib example and its zlib-ng port. See the [authorship and source map](docs/AUTHORSHIP.md) for contributions, changes and license notices.
 
 For comparison, see the [Linux kernel LZ4 decoder](https://github.com/torvalds/linux/blob/f0ef073e213a3a1a494b6f55a76ce1242600a453/lib/lz4/lz4_decompress.c) at commit `f0ef073e213a`.

@@ -4,6 +4,7 @@ This supplementary experiment neither invokes nor changes the Rattle build.
 The decoder bodies use Rust syntax. Provide Rust equivalents for the two
 slice primitives and feed those bodies and the actual test to rustc.
 """
+import argparse
 import re
 import subprocess
 import tempfile
@@ -21,6 +22,10 @@ fn copy_chunk_at<const N: usize>(s: &[u8], at: usize) -> [u8; N] {
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('case', nargs='?', default='strict_last_match_boundary',
+                        choices=('strict_last_match_boundary', 'periodic_lanes'))
+    name = parser.parse_args().case
     lib = (ROOT / 'src/lib.rt').read_text()
     # Function bodies start on a line with a single opening brace.
     lib = lib[lib.index('/// The minimum length'):]
@@ -32,9 +37,8 @@ def main():
         binary = src.with_suffix('')
         subprocess.run(['rustc', '--edition=2021', '--test', '-Aunused_labels',
                         str(src), '-o', str(binary)], check=True)
-        name = 'strict_last_match_boundary'
         if name + ': test' not in subprocess.check_output([str(binary), '--list'], text=True):
-            raise SystemExit('Boundary test missing')
+            raise SystemExit(f'Missing test {name}')
         raise SystemExit(subprocess.run([str(binary), '--exact', name]).returncode)
 
 
