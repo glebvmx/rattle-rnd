@@ -2,7 +2,9 @@
 # Time the C reference. Check the Rattle CLI on the same block.
 set -euo pipefail
 
-corpus=$(realpath -e -- "${1:?usage: run.sh <corpus-file>}")
+corpus=${1:?usage: run.sh <corpus-file>}
+# A command substitution would drop newlines at the end of a file name.
+IFS= read -r -d '' corpus < <(realpath -ze -- "$corpus")
 rounds=${ROUNDS:-5}
 if [[ ! -f $corpus || ! -r $corpus ]]; then
     echo "Expected a readable regular file" >&2
