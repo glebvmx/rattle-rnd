@@ -1,4 +1,4 @@
-# rattle-rnd
+# rattle_lz4_block
 
 **An LZ4 block decoder in [Rattle](https://github.com/anthropics/rattle) with machine-checked AnTT proofs.** Decode one independent block at a time or reuse a caller-owned output window across blocks.
 
