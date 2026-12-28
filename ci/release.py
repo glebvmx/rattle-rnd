@@ -62,11 +62,15 @@ def green(sha, event):
     print('Verified', latest['html_url'])
 
 
-def source_for(version, head):
+def source_for(version, head, publishing=False):
     require(re.fullmatch(r'(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)', version),
             'Use a numeric module version without v')
-    require(git('rev-parse', 'HEAD').decode().strip() == head
-            and api('branches/main')['commit']['sha'] == head, 'The checked-out main has changed')
+    require(git('rev-parse', 'HEAD').decode().strip() == head, 'Wrong checkout')
+    tip = api('branches/main')['commit']['sha']
+    if tip != head:
+        # A retry may see later commits. Never change the run's tested revision.
+        require(publishing and api(f'compare/{head}...{tip}')['status'] == 'ahead',
+                'Expected the original run on main')
     green(head, 'push')
     source = SOURCE if version == FIRST else head
     if version == FIRST:
@@ -110,14 +114,30 @@ def verify(data, prefix, source):
     require(not expected, 'Archive omits tracked files')
 
 
+def releases_for(version):
+    matches = []
+    page = 1
+    while True:
+        batch = api(f'releases?per_page=100&page={page}')
+        matches.extend(r for r in batch if r['tag_name'] == 'v' + version)
+        if len(batch) < 100:
+            return matches
+        page += 1
+
+
 def package(version, prefix, source):
-    require(not any(r['tag_name'] == 'v' + version and not r['draft']
-                    for r in api('releases?per_page=100')), 'Version already published')
+    matches = releases_for(version)
+    if version == FIRST:
+        require(len(matches) == 1 and matches[0]['draft'] and matches[0]['id'] == DRAFT
+                and matches[0]['target_commitish'] == source, 'Expected the original 0.1.5 draft')
+    else:
+        require(not matches, 'Version already reserved. Reuse the original release run')
     registry = subprocess.check_output([
         'curl', '-qfsSL', '--max-time', '30',
         f'https://rattle.onle.gs/modules/{MODULE}/metadata.json'])
     require(version not in json.loads(registry)['versions'], 'Version already in registry')
     if version == FIRST:
+        release_id = DRAFT
         blob = api('git/blobs/' + BLOB)
         require(blob['sha'] == BLOB and blob['encoding'] == 'base64', 'Wrong imported blob')
         data = base64.b64decode(blob['content'])
@@ -128,10 +148,25 @@ def package(version, prefix, source):
         previous = api(f'actions/artifacts?name=source-{version}')['artifacts']
         require(not previous and not git('tag', '-l', 'v' + version),
                 'Version already reserved. Reuse the original release run')
+        # Keep this reservation even after Actions artifacts or runs expire.
+        run = os.environ['GITHUB_RUN_ID']
+        link = f'[Release run](https://github.com/{REPO}/actions/runs/{run})'
+        draft = api('releases', 'POST', dict(tag_name='v' + version, target_commitish=source,
+                    name=MODULE + ' ' + version, draft=True, body=link))
+        require(draft['draft'] and draft['target_commitish'] == source
+                and draft['tag_name'] == 'v' + version, 'Draft reservation failed')
+        release_id = draft['id']
         tree = git('archive', '--format=tar', '--prefix=' + prefix + '/', source)
         data = gzip.compress(tree, compresslevel=9, mtime=0)
     verify(data, prefix, source)
-    return data
+    if version != FIRST:
+        digest = hashlib.sha256(data).hexdigest()
+        integrity = 'sha256-' + base64.b64encode(bytes.fromhex(digest)).decode()
+        body = (f'[Changes](https://github.com/{REPO}/blob/{source}/CHANGELOG.md) · '
+                f'[Source](https://github.com/{REPO}/tree/{source}) · {link}\n\n'
+                f'- SHA-256 `{digest}`\n- Integrity `{integrity}`\n- Strip prefix `{prefix}`')
+        api(f'releases/{release_id}', 'PATCH', {'body': body})
+    return data, release_id
 
 
 def check_asset(assets, filename, data, digest):
@@ -148,25 +183,14 @@ def publish(version, prefix, source, data):
             'Consumer and publisher archive digests differ')
     tag, filename = 'v' + version, prefix + '.tar.gz'
     integrity = 'sha256-' + base64.b64encode(bytes.fromhex(digest)).decode()
-    if version == FIRST:
-        matches = [api(f'releases/{DRAFT}')]
-        require(matches[0]['id'] == DRAFT and matches[0]['tag_name'] == tag,
-                'Expected the original 0.1.5 draft')
-    else:
-        matches = [r for r in api('releases?per_page=100') if r['tag_name'] == tag]
-        require(len(matches) <= 1, 'Ambiguous release')
-    if matches:
-        release = matches[0]
-    else:
-        body = (f'[Changes](https://github.com/{REPO}/blob/{source}/CHANGELOG.md) · '
-                f'[Source](https://github.com/{REPO}/tree/{source})\n\n'
-                f'- SHA-256 `{digest}`\n- Integrity `{integrity}`\n- Strip prefix `{prefix}`')
-        release = api('releases', 'POST', dict(tag_name=tag, target_commitish=source,
-                      name=MODULE + ' ' + version, draft=True, body=body))
-    require(release['target_commitish'] == source and not release['prerelease']
+    release_id = int(os.environ['RELEASE_ID'])
+    require(version != FIRST or release_id == DRAFT, 'Wrong 0.1.5 draft')
+    path = f'releases/{release_id}'
+    release = api(path)
+    require(release['id'] == release_id and release['tag_name'] == tag
+            and release['target_commitish'] == source and not release['prerelease']
             and all(s in release['body'] for s in (digest, integrity, prefix)),
             'Release target or pin mismatch')
-    path = 'releases/' + str(release['id'])
     if release['draft']:
         if not release['assets']:
             api(path + '/assets?name=' + filename, 'POST', data)
@@ -189,17 +213,18 @@ def publish(version, prefix, source, data):
 
 def main():
     version = os.environ['VERSION']
-    source = source_for(version, os.environ['GITHUB_SHA'])
+    source = source_for(version, os.environ['GITHUB_SHA'], publishing=sys.argv[1] == 'publish')
     prefix = MODULE + '-' + version
     target = Path('dist', prefix + '.tar.gz')
     if sys.argv[1] == 'package':
-        data = package(version, prefix, source)
+        data, release_id = package(version, prefix, source)
         target.parent.mkdir(exist_ok=True)
         target.write_bytes(data)
         digest = hashlib.sha256(data).hexdigest()
         print(source, target, digest)
         with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
             print('sha256=' + digest, file=output)
+            print('release_id=' + str(release_id), file=output)
     elif sys.argv[1] == 'publish':
         publish(version, prefix, source, target.read_bytes())
     else:

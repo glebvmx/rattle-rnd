@@ -27,7 +27,12 @@ jobs:
       github.actor_id == '40228716' && github.triggering_actor == 'glebvmx'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    # Future versions reserve a draft before the first git archive.
+    permissions:
+      actions: read
+      contents: write
     outputs:
+      release: ${{ steps.source.outputs.release_id }}
       sha256: ${{ steps.source.outputs.sha256 }}
       artifact: ${{ steps.store.outputs.artifact-id }}
     steps:
@@ -89,5 +94,6 @@ jobs:
       - name: Publish once and compare the public download
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ needs.package.outputs.release }}
           SHA256: ${{ needs.package.outputs.sha256 }}
         run: python3 ci/release.py publish

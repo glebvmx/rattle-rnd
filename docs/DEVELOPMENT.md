@@ -39,16 +39,21 @@ owner can run [Release](../.github/workflows/release.yml) on `main`. Enter
 the module version without the leading `v`. This is a manual release decision.
 A push or a pull request cannot trigger publication.
 
-1. The package job checks the version and CI result, verifies the archive
-   against the Git tree and stores it as a single Actions artifact.
+1. The package job checks the version and CI result. Before packaging a new
+   version it reserves a draft with the commit and run URL. It checks every
+   archived file against Git, records the digest on the draft and stores the
+   archive as a single Actions artifact.
 2. The consumer job uses the stored bytes in a new Bazel project with proofs
    enabled. It checks the decoder tests and three proof digests.
-3. Only the publisher gets `contents: write`. It rechecks the revision and CI,
+3. The publisher rechecks the original revision and CI,
    compares the tested digest, verifies the draft asset, publishes the release
-   and compares the public download byte for byte. The workflow uses the
-   repository's short-lived token. It never updates the community registry.
+   and compares the public download byte for byte. Only the package and publish
+   jobs get `contents: write` via the short-lived repository token. The consumer
+   has read access. The workflow never updates the community registry.
 
 If the consumer or publisher fails, use **Re-run failed jobs** on that run.
+A later commit on `main` is fine if it descends from the tested commit.
+Keep the draft even if the run expires. Its existence blocks a second build.
 Check the draft and the tag first. A matching asset can be reused. A differing
 asset, missing original or changed commit requires investigation. Preserve
 the original bytes and digest. The release notes include SHA-256, Bazel
