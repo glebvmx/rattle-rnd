@@ -253,7 +253,7 @@ python3 benchmark/strict_perf/analyze.py docs/measurements/strict.csv
 
 The [proof target](../ci/check.bzl) requests the contracts, theorem and transitive checks from the library's proof provider. [specs/Lib.antt](../specs/Lib.antt) includes both new modules. The action graph shows their actual inputs. The [workflow](../.github/workflows/ci.yml) checks the source manifest and builds both drivers directly from the checkout. Historical programs play no role in these checks.
 
-For a pinned release candidate, pass the archive and its separately recorded SHA-256 to [check_archive.sh](../ci/check_archive.sh). This creates a disposable registry and a new consumer project, resolves the module from the archive, uses the consumer's own Rattle override, runs the tests as an external dependency and checks the three proof digests. No registry upload is involved.
+For a pinned release, pass the archive and its separately recorded SHA-256 to [check_archive.sh](../ci/check_archive.sh). This creates a disposable registry and a new consumer project, resolves the module from the archive, uses the consumer's own Rattle override, runs the tests as an external dependency and checks the three proof digests. No registry upload is involved.
 
 ```sh
 bash ci/check_archive.sh rattle_lz4_block-0.1.4.tar.gz "$EXPECTED_SHA256"

@@ -1,6 +1,6 @@
 # Decoder API
 
-The input is one independent [block](lz4_Block_format.md). The caller supplies no external dictionary. Each output policy is available with the original [permissive grammar](../specs/Lz4.antt) and, in the 0.1.4 candidate, [strict ending checks](../specs/Strict.antt).
+The input is one independent [block](lz4_Block_format.md). The caller supplies no external dictionary. Each output policy is available with the original [permissive grammar](../specs/Lz4.antt) and, since 0.1.4, [strict ending checks](../specs/Strict.antt).
 
 ```rust
 pub fn decode(block: &[u8]) -> Option<Vec<u8>>
@@ -25,13 +25,13 @@ Both parsers require a final literal-only sequence and ignore its low token nibb
 | `14 41 01 00 40 42 43 44 45` | AAAAAAAAABCDE | `None` | Only four final literals |
 | `13 41 00 00 50 42 43 44 45 46` | `None` | `None` | Zero distance |
 
-## Trying the candidate
+## Using a local copy
 
-With the [Rattle setup](../README.md#use-as-a-library), replace the decoder dependency in the **consumer's** root MODULE.bazel with the following lines, adjusting the path to this checkout. Keep the Rattle override. The published 0.1.3 module has only the permissive API.
+With the [Rattle setup](../README.md#use-as-a-library), replace the decoder dependency in the **consumer's** root MODULE.bazel with the following lines, adjusting the path to the extracted release or checkout. Keep the Rattle override. Version 0.1.3 has only the permissive API.
 
 ```starlark
 bazel_dep(name = "rattle_lz4_block", version = "0.1.4")
-local_path_override(module_name = "rattle_lz4_block", path = "../rattle-rnd")
+local_path_override(module_name = "rattle_lz4_block", path = "../rattle_lz4_block-0.1.4")
 ```
 
 ## Ownership

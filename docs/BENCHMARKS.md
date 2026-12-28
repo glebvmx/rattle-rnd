@@ -2,7 +2,7 @@
 
 These experiments cover buffer policies, an early comparison with liblz4 and a direct comparison of the paired decoder with v0.1.2 on independent data.
 
-## Strict decoding in the 0.1.4 candidate
+## Strict decoding in 0.1.4
 
 The [performance section](STRICT_LZ4.md#13-measuring-the-cost) compares the 0.1.3 and 0.1.4 permissive entry points, both 0.1.4 strict allocation policies, a separate pass over the compressed block and liblz4 1.12.0. The matrix uses 18 balanced rounds of four passes over 18 inputs on CPU 4 of a Ryzen 9 5900X.
 

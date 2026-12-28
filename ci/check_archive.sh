@@ -22,7 +22,7 @@ printf '%s  source.tar.gz\n' "$2" | sha256sum --strict --check -
 prefix=rattle_lz4_block-0.1.4
 tar -xzf source.tar.gz
 test ! -e "$prefix/docs/kernel_lz4_decompress.c"
-(cd "$prefix" && sha256sum --strict --check delivery/inputs.sha256)
+bash "$prefix/ci/check_inputs.sh"
 
 module=registry/modules/rattle_lz4_block
 mkdir -p "$module/0.1.4" probe

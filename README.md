@@ -6,21 +6,21 @@
 
 Supply a **raw LZ4 block**. A framed `.lz4` file needs a frame reader first. This research implementation has no output quota. Use bounded, trusted inputs.
 
-**On this branch** the 0.1.4 candidate adds an opt-in strict policy. The default API and CLI keep accepting the same blocks as 0.1.3. Read [Two Blocks, One Output](docs/STRICT_LZ4.md) for a worked counterexample, the AnTT proof and measurements.
+**Version 0.1.4** adds an opt-in strict policy. The default API and CLI keep accepting the same blocks as 0.1.3. Read [Two Blocks, One Output](docs/STRICT_LZ4.md) for a worked counterexample, the AnTT proof and measurements.
 
 ## Use as a library
 
-Rattle on Legs, an unofficial community registry, lists [`rattle_lz4_block` 0.1.3](https://rattle.onle.gs/m/rattle_lz4_block/) as a source-only Bazel module. In your Rattle project's `.bazelrc`, list the Bazel Central Registry (BCR) first. Bazel then checks Rattle on Legs for module versions missing from the BCR, including this decoder.
+The [0.1.4 release](https://github.com/glebvmx/rattle-rnd/releases/tag/v0.1.4) contains the source-only Bazel module. Check [Rattle on Legs](https://rattle.onle.gs/m/rattle_lz4_block/) for available versions. If 0.1.4 is not yet listed, use the [local override](docs/API.md#using-a-local-copy) with the extracted archive. In your Rattle project's `.bazelrc`, list the Bazel Central Registry (BCR) first. Bazel then checks Rattle on Legs for module versions missing from the BCR, including this decoder.
 
 ```text
 common --registry=https://bcr.bazel.build
 common --registry=https://rattle.onle.gs
 ```
 
-Add the decoder to your root `MODULE.bazel`.
+With 0.1.4 in the registry, add the decoder to your root `MODULE.bazel`.
 
 ```starlark
-bazel_dep(name = "rattle_lz4_block", version = "0.1.3")
+bazel_dep(name = "rattle_lz4_block", version = "0.1.4")
 ```
 
 Keep your [local Rattle override](https://rattle.onle.gs/add/#rattle-override) in the same file. Bazel ignores overrides in dependencies. If your project needs an override, point `path` at the directory containing `MODULE.bazel` in your configured Rattle checkout.
@@ -44,13 +44,13 @@ The high nibble of `0x50` announces five literal bytes. For other inputs, handle
 
 ## Pick an output policy
 
-| Permissive (default) | Strict (0.1.4 candidate) | Returns |
+| Permissive (default) | Strict (since 0.1.4) | Returns |
 | --- | --- | --- |
 | `decode(block)` | `decode_strict(block)` | Owned `Option<Vec<u8>>` |
 | `decode_with_capacity(block, n)` | `decode_strict_with_capacity(block, n)` | Owned `Option<Vec<u8>>` with a size hint |
 | `decode_into(block, &mut out)` | `decode_strict_into(block, &mut out)` | `Option<usize>` for the caller's window |
 
-Both require a final literal sequence. After any match, strict decoding additionally requires five or more final literals and at least twelve **output** bytes from the last match's start to the end. Literal-only blocks can be shorter. For strict decoding before publication, use a [local module override](docs/API.md#trying-the-candidate).
+Both require a final literal sequence. After any match, strict decoding additionally requires five or more final literals and at least twelve **output** bytes from the last match's start to the end. Literal-only blocks can be shorter.
 
 ```rust
 let mut out = vec![0u8; max_output.checked_add(64).unwrap()];
@@ -96,7 +96,7 @@ sha256sum --strict --check delivery/proofs.sha256
 bazelisk test --lockfile_mode=error --test_output=errors //ci:decode_test
 ```
 
-The script verifies source hashes and builds the test programs from this checkout. It compares the model and decoder with liblz4, then tests buffer reuse against the model. Bazel also checks the [proofs](docs/VERIFICATION.md#checking-a-release) and runs the native decoder tests.
+The script checks the source list and hashes directly on disk, then builds both test programs. It also works in an unpacked release without Git metadata. It compares the model and decoder with liblz4, then tests buffer reuse against the model. Bazel also checks the [proofs](docs/VERIFICATION.md#checking-a-release) and runs the native decoder tests.
 
 ## Credits
 
