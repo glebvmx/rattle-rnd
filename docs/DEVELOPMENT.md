@@ -1,10 +1,10 @@
 # Development and historical CLI measurements
 
-Commands run from the repository root. Build examples below apply to new source versions. For v0.1.0 use [the original archive](../README.md#quick-start). The timing sections preserve the earlier capacity study.
+Commands run from the repository root. The timing sections preserve the earlier capacity study.
 
 ## Building
 
-Bazel builds the implementation, its proofs and `decompress`. It needs x86-64
+Bazel builds the library, its proofs and the two test drivers. It needs x86-64
 Linux, a CPU with AVX2, the Rattle sources at `vendor/rattle` and a Rattle
 compiler. `.bazelversion` pins Bazel 9.3.1, which bazelisk reads.
 
@@ -32,7 +32,7 @@ git -C ../rattle checkout 3237c1496
 mkdir -p vendor
 ln -s ../../rattle/rattle vendor/rattle
 packaging/use-system-rattle.sh
-bazel build //...           # the implementation, its proofs and decompress
+bazelisk build --lockfile_mode=error //decompress:decompress //reuse:reuse
 ```
 
 `vendor/rattle` is the `rattle` folder of that checkout: the Bazel module with
