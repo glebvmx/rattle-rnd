@@ -121,6 +121,6 @@ The script checks the source list and hashes directly on disk, then builds both 
 
 Thanks to [papaonlegs](https://github.com/papaonlegs) for packaging the Bazel module, independently testing it in a clean project and [listing it on Rattle on Legs](https://github.com/glebvmx/rattle-rnd/issues/9#issuecomment-8098611604).
 
-The original example and toolchain come from [Anthropic Rattle](https://github.com/anthropics/rattle/tree/3237c1496bb7566637d2bacf51c67d8c984d4e56). See [LICENSE](LICENSE), [NOTICE](NOTICE), [Rattle notices](NOTICE.rattle), the [LZ4 reference source](benchmark/lz4_reference.c) and the [block format](docs/lz4_Block_format.md) for attribution and applicable terms.
+Gleb Orlioglo developed this LZ4 decoder and its strict block model. The project uses the [Rattle toolchain](https://github.com/anthropics/rattle/tree/3237c1496bb7566637d2bacf51c67d8c984d4e56) and adapts parts of its zlib example, including three output routines from its zlib-ng port. See the [authorship and source map](docs/AUTHORSHIP.md) for contributions, changes and license notices.
 
 For comparison, see the [Linux kernel LZ4 decoder](https://github.com/torvalds/linux/blob/f0ef073e213a3a1a494b6f55a76ce1242600a453/lib/lz4/lz4_decompress.c) at commit `f0ef073e213a`.

@@ -1,3 +1,6 @@
+# Copyright 2026 Gleb Orlioglo (glebvmx)
+# SPDX-License-Identifier: Apache-2.0
+
 """Request AnTT proof checks without any binary, object or verdict targets."""
 
 load("@rattle//bazel:proofs.bzl", "ProofInfo")

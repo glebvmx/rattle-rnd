@@ -1,3 +1,4 @@
+-- Copyright 2026 Gleb Orlioglo (glebvmx)
 -- SPDX-License-Identifier: Apache-2.0
 -- Structural parse with the last match and the terminal literal length.
 -- Zero is unambiguous for "no match": every match contributes at least four bytes.

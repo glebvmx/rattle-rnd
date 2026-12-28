@@ -1,4 +1,4 @@
-// Copyright 2026 Anthropic PBC
+// Copyright 2026 Gleb Orlioglo (glebvmx)
 // SPDX-License-Identifier: Apache-2.0
 
 //! `decompress`, from an LZ4 block file to the bytes it holds.
