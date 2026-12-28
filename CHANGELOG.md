@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1.4 (unreleased)
+
+- Add `decode_strict`, `decode_strict_with_capacity` and `decode_strict_into` for independent raw blocks. The existing API and command-line defaults retain permissive endings.
+- Prove the two additional ending conditions against an independent trace, including completeness, erasure and refinement. See [Two Blocks, One Output](docs/STRICT_LZ4.md).
+- Test both policies with boundary cases, reused windows and liblz4. CI builds both drivers from the checkout. The v0.1.0 compatibility check is a separate local command.
+- Replace the Linux decoder snapshot with a [pinned upstream link](https://github.com/torvalds/linux/blob/f0ef073e213a3a1a494b6f55a76ce1242600a453/lib/lz4/lz4_decompress.c).
+
 ## v0.1.3
 
 - Decode up to two short sequences after a shared bounds check. The decoder reads the second token before copying the first match and can resume at that token if it needs the general parser.

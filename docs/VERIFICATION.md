@@ -5,9 +5,17 @@ The reference answer for a block is an optional list of bytes. The implementatio
 | Layer | Responsibility |
 | --- | --- |
 | [Parser](../specs/Parser.antt) and [block grammar](../specs/Lz4.antt) | Define the answer and malformed input cases |
+| [Strict summary](../specs/Strict.antt) | Retain just the last committed match and terminal literal count |
+| [Parse trace](../specs/Trace.antt) | Express the independent positional rule and prove equivalence and refinement |
 | [Window lemmas](../specs/Window.antt) | Describe the logical effect of writes and overlapping matches |
 | [Loop invariant](../proofs/Invariants.antt) | Relate the prefix and input remainder to the model at each step |
 | [Implementation proof](../proofs/Lz4.antt) | Establish contracts for the copy paths, loop exits and API wrappers |
+
+## From a trace to a return value
+
+[Trace.strict_equivalence](../specs/Trace.antt) pairs `strict_soundness` and `strict_completeness`. The witness contains a complete parse with the output and a positional `End` predicate. `last_match_equation` and `end_iff` justify replacing the final position test by a length test. `parse_erasure` recovers the original parser, including failure. `strict_refinement` preserves the bytes of every success and `permissive_failure` preserves rejection. See [the derivation and its scope](STRICT_LZ4.md).
+
+The strict implementation proof includes the return branches of `strict_tail`, both loop transitions and `follow_strict`. All three strict contracts refer to the summary model. The two policies use the same copy functions. For the independence argument below, fix one policy at a time.
 
 ## Independence from previous contents
 
@@ -36,4 +44,8 @@ The proof is relative to the model and the Rattle and AnTT toolchain. Neither Py
 
 With the [toolchain](DEVELOPMENT.md#building), GCC and Python 3 installed, run `bash ci/check.sh` from the repository root. It verifies the source digests and uses Bazel to build `decompress` and `reuse` against the current library. It compiles the checked-in liblz4 reference programs in a temporary directory. The [model](../benchmark/check_model.py) and [decoder](../benchmark/check_binary.py) checks compare their results with liblz4.
 
-[check_reuse.py](../benchmark/check_reuse.py) covers 5,811 blocks, 110,409 calls of the borrowed API and 85 CLI checks. It tests different initial lengths, fill bytes, reuse after failure, overlaps, extensions and the maximum offset. The paired cases cover every second token at four positions, invalid distances, fallback and both bounds. The model supplies 5,810 answers. The maximum-offset example uses a known prefix and copy.
+[check_reuse.py](../benchmark/check_reuse.py) checks a bank of 5,811 blocks with 110,409 borrowed calls per policy, plus 85 CLI checks and 64 additional strict round trips on liblz4 output. It tests different initial lengths, fill bytes, reuse after failure, overlaps, extensions and the maximum offset. The paired cases cover every second token at four positions, invalid distances, fallback and both bounds. The model supplies 5,810 answers. The maximum-offset example uses a known prefix and copy.
+
+The eight native tests include the 238 combinations of M = 4…20 and L = 0…13, all low nibbles for zero through five literals, the last committed match on both preview paths and a success/failure/success cycle at 63, 64 and 65 bytes of slack.
+
+For historical comparison only, run `bash ci/check_v010.sh /path/to/rattle-rnd-v0.1.0-linux-x86_64.tar.xz`. It verifies the supplied archive and internal checksums before exercising the permissive drivers. The default workflow neither downloads nor executes these historical binaries.

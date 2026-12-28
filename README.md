@@ -6,6 +6,8 @@
 
 Supply a **raw LZ4 block**. A framed `.lz4` file needs a frame reader first. This research implementation has no output quota. Use bounded, trusted inputs.
 
+**On this branch** the 0.1.4 candidate adds an opt-in strict policy. The default API and CLI keep accepting the same blocks as 0.1.3. Read [Two Blocks, One Output](docs/STRICT_LZ4.md) for a worked counterexample, the AnTT proof and measurements.
+
 ## Use as a library
 
 Rattle on Legs, an unofficial community registry, lists [`rattle_lz4_block` 0.1.3](https://rattle.onle.gs/m/rattle_lz4_block/) as a source-only Bazel module. In your Rattle project's `.bazelrc`, list the Bazel Central Registry (BCR) first. Bazel then checks Rattle on Legs for module versions missing from the BCR, including this decoder.
@@ -42,11 +44,13 @@ The high nibble of `0x50` announces five literal bytes. For other inputs, handle
 
 ## Pick an output policy
 
-| Entry point | Return type | When to use it |
+| Permissive (default) | Strict (0.1.4 candidate) | Returns |
 | --- | --- | --- |
-| `decode(block)` | `Option<Vec<u8>>` | The output size is unknown. |
-| `decode_with_capacity(block, n)` | `Option<Vec<u8>>` | A size estimate is available. |
-| `decode_into(block, &mut out)` | `Option<usize>` | Many blocks share an initialized vector. |
+| `decode(block)` | `decode_strict(block)` | Owned `Option<Vec<u8>>` |
+| `decode_with_capacity(block, n)` | `decode_strict_with_capacity(block, n)` | Owned `Option<Vec<u8>>` with a size hint |
+| `decode_into(block, &mut out)` | `decode_strict_into(block, &mut out)` | `Option<usize>` for the caller's window |
+
+Both require a final literal sequence. After any match, strict decoding additionally requires five or more final literals and at least twelve **output** bytes from the last match's start to the end. Literal-only blocks can be shorter. For strict decoding before publication, use a [local module override](docs/API.md#trying-the-candidate).
 
 ```rust
 let mut out = vec![0u8; max_output.checked_add(64).unwrap()];
@@ -65,7 +69,9 @@ Each call starts with an empty dictionary. Consume only the returned prefix. Kee
 ```mermaid
 flowchart LR
     B[Block] --> L[Literal run]
-    L -->|Input exhausted| R[Return prefix]
+    L -->|Input exhausted| E{Ending allowed by policy?}
+    E -->|Yes| R[Return prefix]
+    E -->|No| X[None]
     L -->|More input| D[Check offset]
     D --> M[Copy match]
     M --> L
@@ -73,7 +79,7 @@ flowchart LR
     S -. prefix equality .-> R
 ```
 
-The [decoder](src/lib.rt) agrees with the [block model](specs/Lz4.antt). For a fixed input, the [independence lemma](specs/Window.antt#L236) establishes the same success or failure, length and logical bytes for any two initialized windows. The unused tail is deliberately unspecified. [Verification](docs/VERIFICATION.md) describes the trust boundary and the tests against liblz4.
+The [decoder](src/lib.rt) agrees with the [permissive model](specs/Lz4.antt) or [strict model](specs/Strict.antt), according to the selected API. The [trace theorem](specs/Trace.antt) connects strict success in both directions to a complete parse with a valid ending. For a fixed input, the [independence lemma](specs/Window.antt#L236) establishes the same success or failure, length and logical bytes for any two initialized windows. The unused tail is deliberately unspecified. [Verification](docs/VERIFICATION.md) describes the trust boundary and the tests against liblz4.
 
 ## What changed on one workload
 

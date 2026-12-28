@@ -1,0 +1,45 @@
+
+// S2 is an unproved timing control in the benchmark executable only.
+// Inspect token boundaries before decoding. Leave offset validity, output
+// bounds and copying to the regular permissive decoder on the second pass.
+fn scan_length(bytes: &mut &[u8], nibble: usize) -> Option<usize> {
+    let mut n = nibble;
+    if n == 15 {
+        loop {
+            let (extra, rest) = bytes.split_first()?;
+            *bytes = rest;
+            n = n.checked_add(*extra as usize)?;
+            if *extra != 255 { break; }
+        }
+    }
+    Some(n)
+}
+
+fn scan_tail(mut bytes: &[u8]) -> Option<()> {
+    let mut last = 0;
+    loop {
+        let (token, rest) = bytes.split_first()?;
+        bytes = rest;
+        let n = scan_length(&mut bytes, (token >> 4) as usize)?;
+        bytes = bytes.get(n..)?;
+        if bytes.is_empty() {
+            return if last == 0 || (n >= 5 && (n >= 12 || last >= 12 - n)) {
+                Some(())
+            } else {
+                None
+            };
+        }
+        bytes = bytes.get(2..)?;
+        last = scan_length(&mut bytes, (token & 15) as usize)?.checked_add(4)?;
+    }
+}
+
+fn prepass_decode(block: &[u8]) -> Option<Vec<u8>> {
+    scan_tail(block)?;
+    lz4::decode(block)
+}
+
+fn prepass_decode_into(block: &[u8], out: &mut Vec<u8>) -> Option<usize> {
+    scan_tail(block)?;
+    lz4::decode_into(block, out)
+}
