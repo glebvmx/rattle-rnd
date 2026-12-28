@@ -10,7 +10,7 @@ Supply a **raw LZ4 block**. A framed `.lz4` file needs a frame reader first. Thi
 
 ## Use as a library
 
-For **0.1.5**, use the [source tree](https://github.com/glebvmx/rattle-rnd/tree/5fdfae7de9def70c0ff9131015d52b8feb4e4057) or look for `rattle_lz4_block-0.1.5.tar.gz` in [GitHub Releases](https://github.com/glebvmx/rattle-rnd/releases). Check which versions [Rattle on Legs](https://rattle.onle.gs/m/rattle_lz4_block/) lists. If the version you need is missing, use a [local override](docs/API.md#using-a-local-copy) in your project.
+For **0.1.5**, download the [source archive](https://github.com/glebvmx/rattle-rnd/releases/download/v0.1.5/rattle_lz4_block-0.1.5.tar.gz) and verify its SHA-256 against the [release notes](https://github.com/glebvmx/rattle-rnd/releases/tag/v0.1.5). If [Rattle on Legs](https://rattle.onle.gs/m/rattle_lz4_block/) does not list this version yet, extract the archive and use a [local override](docs/API.md#using-a-local-copy).
 
 To resolve published modules, list the Bazel Central Registry first in your project's `.bazelrc`. Bazel will then look up missing modules in Rattle on Legs.
 
@@ -89,7 +89,7 @@ Across 18 workloads on a Ryzen 9 5900X, throughput changed by +1.05% for `decode
 
 ## Rattle compiler
 
-The LZ4 archive contains source only. For Linux x86-64 with AVX2, this project distributes a [separate Debian package](https://github.com/glebvmx/rattle-rnd/releases/tag/compiler-0.1.0-git3237c1496) built from [Anthropic Rattle at `3237c1496`](https://github.com/anthropics/rattle/tree/3237c1496bb7566637d2bacf51c67d8c984d4e56). This is the compiler used in CI.
+The LZ4 archive contains source only. For Linux x86-64 with AVX2, this project distributes a [separate Debian package](https://github.com/glebvmx/rattle-rnd/releases/tag/compiler-0.1.0-git3237c1496) built from [Rattle at `3237c1496`](https://github.com/anthropics/rattle/tree/3237c1496bb7566637d2bacf51c67d8c984d4e56). This is the compiler used in CI.
 
 [Download the amd64 package](https://github.com/glebvmx/rattle-rnd/releases/download/compiler-0.1.0-git3237c1496/rattle_0.1.0%2Bgit3237c1496-1_amd64.deb) or run these commands to download it, check the package before installation and verify the installed compiler.
 
@@ -123,6 +123,6 @@ The script checks the source list and hashes directly on disk, then builds both 
 
 Thanks to [papaonlegs](https://github.com/papaonlegs) for packaging the Bazel module, independently testing it in a clean project and [listing it on Rattle on Legs](https://github.com/glebvmx/rattle-rnd/issues/9#issuecomment-8098611604).
 
-Gleb Orlioglo developed this LZ4 decoder and its strict block model. The project uses the [Rattle toolchain](https://github.com/anthropics/rattle/tree/3237c1496bb7566637d2bacf51c67d8c984d4e56) as an external dependency. Version 0.1.4 used parts of the zlib example and its zlib-ng port. See the [authorship and source map](docs/AUTHORSHIP.md) for contributions, changes and license notices.
+Gleb Orlioglo developed the LZ4 decoder and its strict block model. See [authorship and dependencies](docs/AUTHORSHIP.md) for the 0.1.5 source audit.
 
 For comparison, see the [Linux kernel LZ4 decoder](https://github.com/torvalds/linux/blob/f0ef073e213a3a1a494b6f55a76ce1242600a453/lib/lz4/lz4_decompress.c) at commit `f0ef073e213a`.
