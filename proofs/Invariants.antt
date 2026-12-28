@@ -10,6 +10,7 @@ from Rattle.lz4.crate.proofs.Parsing use Looping
 from Rattle.lz4.specs.Lz4 use
     copy_back as copy_back_spec, extended as extended_spec, literals as literals_spec,
     next_byte, next_sequence, sequences as sequences_spec
+use Rattle.lz4.specs.Strict as strict
 from Rattle.lz4.specs.Parser use and_then, next, pure, times
 from Rattle.lz4.specs.Window use Copied
 from native.List use get_or, length, take
@@ -50,5 +51,13 @@ abbrev pub sequences_into : given.sequences_into-given
 sequences_into = record {
   loop-input = λ now.
       Looping next_sequence (take now.end now.out.old) now.input.now (sequences_spec now.args.bytes.old.now)
+      × now.end ≤ length now.out.old;
+}
+
+abbrev pub decode_strict_into : given.decode_strict_into-given
+decode_strict_into = record {
+  loop-input = λ now.
+      Looping strict.next_sequence (take now.end now.out.old, (now.last, 0)) now.input.now
+        (strict.sequences now.args.block.now)
       × now.end ≤ length now.out.old;
 }

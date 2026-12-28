@@ -21,6 +21,12 @@ flowchart TD
 
 Missing bytes and invalid length encodings also return `None`. Each loop iteration consumes a token. The last sequence ends after its literal run. The [parser](../specs/Parser.antt) and [block model](../specs/Lz4.antt) specify what each step consumes.
 
+## Strict state
+
+The diagram above follows the original API. The strict wrappers allocate the same way and call [decode_strict_into](../src/lib.rt). This loop carries one extra machine word. It starts at zero because every encoded match has length at least four. The general path records the run after `copy_match`. On the paired path `follow_strict` returns both the new logical end and the last committed run. When the second probe misses, both numbers still describe the first match.
+
+At exhaustion, `strict_tail` uses the final literal count already available in the loop. It accepts a zero previous run immediately. Otherwise it requires at least five literals, then checks the twelve-byte distance with guarded subtraction. It can reject after writing the whole result. Discard those bytes and keep the vector. The [trace](../specs/Trace.antt) exists only in AnTT.
+
 ## Two short sequences in one iteration
 
 The [decoder](../src/lib.rt#L364) can share a bounds check across two sequences. Each can have up to 14 literals and a match of 4 to 32 bytes that fits within its distance. The offset must point into the logical prefix after those literals. The input needs 36 readable bytes including the first token, enough for two tokens, 28 literals, two offsets and two single-byte match extensions. The window needs room for 92 output bytes and 64 bytes of slack.

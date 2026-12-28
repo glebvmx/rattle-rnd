@@ -10,8 +10,8 @@
 //! token, then a two-byte little-endian offset, then the match copies bytes
 //! from that far back in the output. The last sequence holds literals only.
 //!
-//! The model is specs/Lz4.antt. Every function that a contract names is tied
-//! to its twin there by the contract of that function.
+//! Lz4.antt models permissive decoding. Strict.antt tracks the last match.
+//! Trace.antt relates both to the full parse and the LZ4 ending rules.
 //!
 //! The output is written into a window that is allocated up front, and `end`
 //! says how much of it holds the output so far. A copy moves whole chunks, so
@@ -25,6 +25,7 @@ use core::slice::{chunk_at_mut, copy_chunk_at};
 ghost { from std.Option use some };
 ghost { from std.Logic use ◌⊎◌ };
 ghost { use Rattle.lz4.specs.Lz4 as twin };
+ghost { use Rattle.lz4.specs.Strict as strict };
 ghost { use Rattle.lz4.specs.Parser as parse };
 ghost { from Rattle.lz4.specs.Parser use ◌leaving◌ };
 ghost { from Rattle.lz4.specs.Window use paste, view, fits };
@@ -439,4 +440,120 @@ pub fn decode_with_capacity(block: &[u8], capacity: usize) -> Option<Vec<u8>>
 {
     let mut bytes = block;
     sequences(&mut bytes, capacity.saturating_add(2 * SLACK))
+}
+
+/// No match is encoded by zero. Subtract only after guarding the threshold.
+#[inline(always)]
+fn strict_tail(last: usize, literals: usize) -> bool
+    ensures { result ≡ strict.allowed last literals }
+{
+    let distance = 12usize;
+    if last == 0 { return true; }
+    if literals < 5 { return false; }
+    if literals >= distance { return true; }
+    last >= distance - literals
+}
+
+/// Commit the second sequence and its match length together, or preserve both.
+#[inline(always)]
+fn follow_strict<'a>(bytes: &mut &'a [u8], ahead: Option<u8>, input: &'a [u8], out: &mut [u8], end: usize, last: usize) -> (usize, usize)
+    requires preview { ahead leaving input.now ≡ parse.next bytes.old.now }
+    requires input { 17 ≤ length input.now }
+    requires room { end + 96 ≤ length out.old }
+    ensures bound { result.0 ≤ length out.new }
+    ensures step {
+        (result ≡ (end, last) × bytes.new.now ≡ bytes.old.now × out.new ≡ out.old)
+        ⊎ (strict.next_sequence (take end out.old, (last, 0)) bytes.old.now ≡
+            some (parse.again (take result.0 out.new, (result.1, 0)), bytes.new.now))
+    }
+{
+    if let Some(token) = ahead {
+        let lit = literal_field(token);
+        if lit < 15 {
+            let (_, mut probe) = input.split_at(lit);
+            if let Some(d) = offset_of(&mut probe) {
+                if let Some(run) = direct_length(token, &mut probe) {
+                    if run >= 4 && run <= 32 && run <= d && d <= end + lit {
+                        *bytes = probe;
+                        return (write_short(out, end, input, lit, run, d), run);
+                    }
+                }
+            }
+        }
+    }
+    (end, last)
+}
+
+/// Require the LZ4 block ending rules. A rejected window remains reusable.
+pub fn decode_strict_into(block: &[u8], out: &mut Vec<u8>) -> Option<usize>
+    ensures value { view result out.new ≡ strict.decode block.now }
+    ensures bound { fits result out.new }
+{
+    let mut end = 0;
+    let mut last = 0;
+    let mut input: &[u8] = block;
+    loop {
+        let token = next(&mut input)?;
+        // Probe only a private cursor. On a miss the general parser starts
+        // just after the same token, with both input and window untouched.
+        // One token is consumed. Two steps need at most 2 * 18 input
+        // bytes and 2 * (14 + 32) output bytes plus 64 bytes of slack.
+        if input.len() >= 35 && out.len() - end >= 156 && end <= usize::MAX - 206 {
+            let lit = literal_field(token);
+            if lit < 15 {
+                let (_, mut probe) = input.split_at(lit);
+                if let Some(d) = offset_of(&mut probe) {
+                    if let Some(run) = direct_length(token, &mut probe) {
+                        if run >= 4 && run <= 32 && run <= d && d <= end + lit {
+                            // Look ahead on a private cursor before the first copy.
+                            // Keep probe on the second token until follow_strict commits.
+                            let mut tail = probe;
+                            let ahead = next(&mut tail);
+                            end = write_short(out, end, input, lit, run, d);
+                            let pair = follow_strict(&mut probe, ahead, tail, out, end, run);
+                            end = pair.0;
+                            last = pair.1;
+                            input = probe;
+                            continue;
+                        }
+                    }
+                }
+            }
+        }
+        let lit_len = literal_length(token, &mut input)?;
+        require(lit_len <= input.len())?;
+        let whole = input;
+        let (taken, rest) = whole.split_at(lit_len);
+        end = put_literals(out, end, lit_len, taken, whole);
+        input = rest;
+        if input.len() == 0 {
+            if strict_tail(last, lit_len) {
+                return Some(end);
+            }
+            return None;
+        }
+        let offset = offset_of(&mut input)?;
+        require(offset >= 1)?;
+        require(offset <= end)?;
+        let len = match_length(token, &mut input)?;
+        end = copy_match(out, end, len, offset);
+        last = len;
+    }
+}
+
+/// Decode a conforming independent block. The hint affects allocation only.
+pub fn decode_strict_with_capacity(block: &[u8], capacity: usize) -> Option<Vec<u8>>
+    ensures { result ≡ strict.decode block.now }
+{
+    let mut out = Vec::with_capacity(capacity.saturating_add(2 * SLACK));
+    let end = decode_strict_into(block, &mut out)?;
+    out.truncate(end);
+    Some(out)
+}
+
+/// Decode a conforming independent LZ4 block.
+pub fn decode_strict(block: &[u8]) -> Option<Vec<u8>>
+    ensures { result ≡ strict.decode block.now }
+{
+    decode_strict_with_capacity(block, block.len().saturating_mul(4).saturating_add(SLACK))
 }

@@ -1,0 +1,43 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Structural parse with the last match and the terminal literal length.
+-- Zero is unambiguous for "no match": every match contributes at least four bytes.
+from Prim.Native.Nat use ℕ, ◌+◌
+from Rattle.lz4.specs.Lz4 use
+    copy_back, literal_length, literals, match_length, offset_of
+from Rattle.lz4.specs.Parser use
+    Parser, Turn, again, done, loop, next, peek, pure, require, if◌then◌else◌,
+    ◌==◌, ◌≤?◌, ◌>>=◌, ◌>>◌
+from native.List use length
+from std.Bool use Bool, true, false
+from std.List use List, [], ◌++◌
+from std.Option use Option, none, some
+
+abbrev pub State : Type 0
+State = List ℕ × (ℕ × ℕ)
+
+unfoldable pub next_sequence : State → Parser (Turn State)
+next_sequence s = do
+  token ← next
+  lit_len ← literal_length token
+  literals ← literals lit_len
+  let out1 = s.0 ++ literals
+  rest ← peek
+  if length rest == 0 then pure (done (out1, (s.1.0, lit_len))) else do
+    offset ← offset_of
+    require (1 ≤? offset)
+    require (offset ≤? length out1)
+    len ← match_length token
+    pure (again (copy_back len offset out1, (len, 0)))
+
+abbrev pub sequences : Parser State
+sequences = loop next_sequence ([], (0, 0))
+
+unfoldable pub allowed : ℕ → ℕ → Bool
+allowed m l = if m == 0 then true else if 5 ≤? l then 12 ≤? (m + l) else false
+
+unfoldable pub finish : Option (State × List ℕ) → Option (List ℕ)
+finish none = none
+finish (some found) = if allowed found.0.1.0 found.0.1.1 then some found.0.0 else none
+
+unfoldable pub decode : List ℕ → Option (List ℕ)
+decode input = finish (sequences input)

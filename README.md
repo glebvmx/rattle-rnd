@@ -2,23 +2,25 @@
 
 **An LZ4 block decoder in [Rattle](https://github.com/anthropics/rattle) with machine-checked AnTT proofs.** Decode one independent block at a time or reuse a caller-owned output window across blocks.
 
-[Use as a library](#use-as-a-library) · [Run the checks](#reproduce-the-checks) · [API](docs/API.md) · [Architecture](docs/ARCHITECTURE.md) · [Proofs](docs/VERIFICATION.md) · [Measurements](docs/BENCHMARKS.md) · [Changes](CHANGELOG.md)
+[Use as a library](#use-as-a-library) · [Rattle compiler](#rattle-compiler) · [Run the checks](#reproduce-the-checks) · [API](docs/API.md) · [Architecture](docs/ARCHITECTURE.md) · [Proofs](docs/VERIFICATION.md) · [Measurements](docs/BENCHMARKS.md) · [Changes](CHANGELOG.md)
 
 Supply a **raw LZ4 block**. A framed `.lz4` file needs a frame reader first. This research implementation has no output quota. Use bounded, trusted inputs.
 
+**Version 0.1.4** adds an opt-in strict policy. The default API and CLI keep accepting the same blocks as 0.1.3. Read [Two Blocks, One Output](docs/STRICT_LZ4.md) for a worked counterexample, the AnTT proof and measurements.
+
 ## Use as a library
 
-Rattle on Legs, an unofficial community registry, lists [`rattle_lz4_block` 0.1.3](https://rattle.onle.gs/m/rattle_lz4_block/) as a source-only Bazel module. In your Rattle project's `.bazelrc`, list the Bazel Central Registry (BCR) first. Bazel then checks Rattle on Legs for module versions missing from the BCR, including this decoder.
+The [0.1.4 release](https://github.com/glebvmx/rattle-rnd/releases/tag/v0.1.4) contains the source-only Bazel module. Check [Rattle on Legs](https://rattle.onle.gs/m/rattle_lz4_block/) for available versions. If 0.1.4 is not yet listed, use the [local override](docs/API.md#using-a-local-copy) with the extracted archive. In your Rattle project's `.bazelrc`, list the Bazel Central Registry (BCR) first. Bazel then checks Rattle on Legs for module versions missing from the BCR, including this decoder.
 
 ```text
 common --registry=https://bcr.bazel.build
 common --registry=https://rattle.onle.gs
 ```
 
-Add the decoder to your root `MODULE.bazel`.
+With 0.1.4 in the registry, add the decoder to your root `MODULE.bazel`.
 
 ```starlark
-bazel_dep(name = "rattle_lz4_block", version = "0.1.3")
+bazel_dep(name = "rattle_lz4_block", version = "0.1.4")
 ```
 
 Keep your [local Rattle override](https://rattle.onle.gs/add/#rattle-override) in the same file. Bazel ignores overrides in dependencies. If your project needs an override, point `path` at the directory containing `MODULE.bazel` in your configured Rattle checkout.
@@ -42,11 +44,13 @@ The high nibble of `0x50` announces five literal bytes. For other inputs, handle
 
 ## Pick an output policy
 
-| Entry point | Return type | When to use it |
+| Permissive (default) | Strict (since 0.1.4) | Returns |
 | --- | --- | --- |
-| `decode(block)` | `Option<Vec<u8>>` | The output size is unknown. |
-| `decode_with_capacity(block, n)` | `Option<Vec<u8>>` | A size estimate is available. |
-| `decode_into(block, &mut out)` | `Option<usize>` | Many blocks share an initialized vector. |
+| `decode(block)` | `decode_strict(block)` | Owned `Option<Vec<u8>>` |
+| `decode_with_capacity(block, n)` | `decode_strict_with_capacity(block, n)` | Owned `Option<Vec<u8>>` with a size hint |
+| `decode_into(block, &mut out)` | `decode_strict_into(block, &mut out)` | `Option<usize>` for the caller's window |
+
+Both require a final literal sequence. After any match, strict decoding additionally requires five or more final literals and at least twelve **output** bytes from the last match's start to the end. Literal-only blocks can be shorter.
 
 ```rust
 let mut out = vec![0u8; max_output.checked_add(64).unwrap()];
@@ -65,7 +69,9 @@ Each call starts with an empty dictionary. Consume only the returned prefix. Kee
 ```mermaid
 flowchart LR
     B[Block] --> L[Literal run]
-    L -->|Input exhausted| R[Return prefix]
+    L -->|Input exhausted| E{Ending allowed by policy?}
+    E -->|Yes| R[Return prefix]
+    E -->|No| X[None]
     L -->|More input| D[Check offset]
     D --> M[Copy match]
     M --> L
@@ -73,11 +79,30 @@ flowchart LR
     S -. prefix equality .-> R
 ```
 
-The [decoder](src/lib.rt) agrees with the [block model](specs/Lz4.antt). For a fixed input, the [independence lemma](specs/Window.antt#L236) establishes the same success or failure, length and logical bytes for any two initialized windows. The unused tail is deliberately unspecified. [Verification](docs/VERIFICATION.md) describes the trust boundary and the tests against liblz4.
+The [decoder](src/lib.rt) agrees with the [permissive model](specs/Lz4.antt) or [strict model](specs/Strict.antt), according to the selected API. The [trace theorem](specs/Trace.antt) connects strict success in both directions to a complete parse with a valid ending. For a fixed input, the [independence lemma](specs/Window.antt#L236) establishes the same success or failure, length and logical bytes for any two initialized windows. The unused tail is deliberately unspecified. [Verification](docs/VERIFICATION.md) describes the trust boundary and the tests against liblz4.
 
 ## What changed on one workload
 
 On a Ryzen 9 5900X, one source archive decoded at **4,170 MB/s** using a reused window and **2,911 MB/s** using the size hint. The 43.24% difference includes allocation and page costs. The [measurements](docs/BENCHMARKS.md) separate explicit clearing, other corpora and a later comparison with liblz4.
+
+## Rattle compiler
+
+The LZ4 archive contains source only. For Linux x86-64 with AVX2, this project distributes a [separate Debian package](https://github.com/glebvmx/rattle-rnd/releases/tag/compiler-0.1.0-git3237c1496) built from [Anthropic Rattle at `3237c1496`](https://github.com/anthropics/rattle/tree/3237c1496bb7566637d2bacf51c67d8c984d4e56). This is the compiler used in CI.
+
+[Download the amd64 package](https://github.com/glebvmx/rattle-rnd/releases/download/compiler-0.1.0-git3237c1496/rattle_0.1.0%2Bgit3237c1496-1_amd64.deb) or run these commands to download it, check the package before installation and verify the installed compiler.
+
+```sh
+(
+  set -eu
+  deb=rattle_0.1.0+git3237c1496-1_amd64.deb
+  curl -fsSL 'https://github.com/glebvmx/rattle-rnd/releases/download/compiler-0.1.0-git3237c1496/rattle_0.1.0%2Bgit3237c1496-1_amd64.deb' -o "$deb"
+  echo "172a04715f6b81da1eb25130a6d928dc976da7d3830767499f71b110fd500505  $deb" | sha256sum --strict --check -
+  sudo dpkg -i "$deb"
+  echo "f33002fbf311d44a0c1d4df229dbcbed5bdb06e401a992fb12f615fdc35747e0  /usr/bin/rattle" | sha256sum --strict --check -
+)
+```
+
+Next, [connect the matching Rattle sources](docs/DEVELOPMENT.md#the-compiler-from-a-deb) for the Bazel rules, standard library and logic.
 
 ## Reproduce the checks
 
@@ -90,7 +115,7 @@ sha256sum --strict --check delivery/proofs.sha256
 bazelisk test --lockfile_mode=error --test_output=errors //ci:decode_test
 ```
 
-The script verifies source hashes and builds the test programs from this checkout. It compares the model and decoder with liblz4, then tests buffer reuse against the model. Bazel also checks the [proofs](docs/VERIFICATION.md#checking-a-release) and runs the native decoder tests.
+The script checks the source list and hashes directly on disk, then builds both test programs. It also works in an unpacked release without Git metadata. It compares the model and decoder with liblz4, then tests buffer reuse against the model. Bazel also checks the [proofs](docs/VERIFICATION.md#checking-a-release) and runs the native decoder tests.
 
 ## Credits
 

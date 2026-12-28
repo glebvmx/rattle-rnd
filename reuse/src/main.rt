@@ -1,13 +1,16 @@
 // lz4-decode-into-r1. Test and measurement code only.
 #![dialect(Rust)]
 
-use lz4::{decode, decode_into, decode_with_capacity};
+use lz4::{
+    decode, decode_into, decode_with_capacity,
+    decode_strict, decode_strict_into, decode_strict_with_capacity,
+};
 use std::{env, fs, time::Instant};
 
-fn check(block: &[u8], expected: Option<&[u8]>, out: &mut Vec<u8>) {
+fn check(block: &[u8], expected: Option<&[u8]>, out: &mut Vec<u8>, strict: bool) {
     let n = expected.map(|v| v.len());
     let before = (out.len(), out.capacity(), out.as_ptr());
-    let got = decode_into(block, out);
+    let got = if strict { decode_strict_into(block, out) } else { decode_into(block, out) };
     assert_eq!(got, n);
     if let Some(size) = got {
         assert_eq!(&out[..size], expected.unwrap());
@@ -20,23 +23,29 @@ fn check(block: &[u8], expected: Option<&[u8]>, out: &mut Vec<u8>) {
 }
 
 // Repeated pairs of paths. "-" as the second path means rejection.
-fn cases(args: &[String]) {
+fn cases(args: &[String], strict: bool) {
     let mut shared = Vec::new();
     for pair in args.chunks(2) {
         let block = fs::read(&pair[0]).unwrap();
         let original = if pair[1] == "-" { None } else { Some(fs::read(&pair[1]).unwrap()) };
         let expected = original.as_deref();
         let n = expected.map_or(0, |v| v.len());
-        assert_eq!(decode(&block).as_deref(), expected);
+        let got = if strict { decode_strict(&block) } else { decode(&block) };
+        assert_eq!(got.as_deref(), expected);
         for cap in [0, n / 2, n, n + 64] {
-            assert_eq!(decode_with_capacity(&block, cap).as_deref(), expected);
+            let got = if strict {
+                decode_strict_with_capacity(&block, cap)
+            } else {
+                decode_with_capacity(&block, cap)
+            };
+            assert_eq!(got.as_deref(), expected);
         }
-        check(&block, expected, &mut shared);
+        check(&block, expected, &mut shared, strict);
         for len in [0, n, n + 63, n + 64, n + 65, n + 256] {
             for poison in [0, 165, 255] {
                 let mut out = Vec::with_capacity(n + 256);
                 out.resize(len, poison);
-                check(&block, expected, &mut out);
+                check(&block, expected, &mut out, strict);
                 if len > n + 64 && expected.is_some() {
                     assert!(out[n+64..].iter().all(|&b| b == poison));
                 }
@@ -48,7 +57,12 @@ fn cases(args: &[String]) {
 fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
     if args[0] == "check" {
-        return cases(&args[1..]);
+        // Existing commands have one subcommand and pairs of paths. The
+        // extra flag keeps every filename available to the timing driver.
+        if args.len() % 2 == 0 && args[1] == "--strict" {
+            return cases(&args[2..], true);
+        }
+        return cases(&args[1..], false);
     }
     let block = fs::read(&args[0]).unwrap();
     let expected = fs::read(&args[1]).unwrap();

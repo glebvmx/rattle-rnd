@@ -1,0 +1,114 @@
+// Each record has its original length and compressed length as little-endian
+// u32s, then that many compressed bytes. All benchmark records have equal n.
+#![dialect(Rust)]
+
+use std::{env, fs, io::{self, Write}, time::Instant};
+
+struct Block {
+    start: usize,
+    size: usize,
+}
+
+fn word(p: &[u8], i: usize) -> usize {
+    p[i] as usize + 256 * p[i+1] as usize + 65536 * p[i+2] as usize + 16777216 * p[i+3] as usize
+}
+
+fn parse(p: &[u8], total: usize, n: usize) -> Vec<Block> {
+    assert!(n > 0 && n <= total && total % n == 0);
+    let mut blocks = Vec::new();
+    let mut i = 0;
+    while i < p.len() {
+        assert!(p.len() - i >= 8);
+        assert_eq!(word(p, i), n);
+        let size = word(p, i+4);
+        i += 8;
+        assert!(size > 0 && size <= p.len() - i);
+        blocks.push(Block { start: i, size });
+        i += size;
+    }
+    assert_eq!(blocks.len(), total / n);
+    blocks
+}
+
+// Verify every output byte before timing and after every timed batch.
+#[inline(never)]
+fn verify(p: &[u8], raw: &[u8], blocks: &[Block], n: usize, out: &mut Vec<u8>, owned: bool) -> usize {
+    let mut pos = 0;
+    let mut sum = 0;
+    for b in blocks {
+        let input = &p[b.start..b.start+b.size];
+        let want = &raw[pos..pos+n];
+        if owned {
+            let data = lz4::decode(input).unwrap();
+            assert_eq!(&data[..], want);
+        } else {
+            assert_eq!(lz4::decode_into(input, out), Some(n));
+            assert_eq!(&out[..n], want);
+        }
+        sum += want[0] as usize + want[n-1] as usize;
+        pos += n;
+    }
+    sum
+}
+
+#[inline(never)]
+fn run(p: &[u8], blocks: &[Block], n: usize, out: &mut Vec<u8>, passes: usize, owned: bool) -> usize {
+    let mut sum = 0;
+    for _ in 0..passes {
+        if owned {
+            for b in blocks {
+                let data = lz4::decode(&p[b.start..b.start+b.size]).unwrap();
+                assert_eq!(data.len(), n);
+                sum += data[0] as usize + data[n-1] as usize;
+            }
+        } else {
+            for b in blocks {
+                let size = lz4::decode_into(&p[b.start..b.start+b.size], out).unwrap();
+                assert_eq!(size, n);
+                sum += out[0] as usize + out[n-1] as usize;
+            }
+        }
+    }
+    sum
+}
+
+fn main() {
+    let args: Vec<String> = env::args().skip(1).collect();
+    assert_eq!(args.len(), 3);
+    let p = fs::read(&args[0]).unwrap();
+    let raw = fs::read(&args[1]).unwrap();
+    let owned = args[2] == "owned";
+    assert!(owned || args[2] == "into");
+    assert!(p.len() >= 8);
+    let n = word(&p, 0);
+    let blocks = parse(&p, raw.len(), n);
+    let start = Instant::now();
+    let mut out = if owned { Vec::new() } else { vec![165u8; n+64] };
+    let prep = start.elapsed().as_nanos();
+    let window = (out.as_ptr(), out.len(), out.capacity());
+    let start = Instant::now();
+    let first = run(&p, &blocks, n, &mut out, 1, owned);
+    let first_ns = start.elapsed().as_nanos();
+    let expected = verify(&p, &raw, &blocks, n, &mut out, owned);
+    assert_eq!(first, expected);
+    println!("ready {} {} {} {} {}", blocks.len(), raw.len(), prep, first_ns, first);
+    io::stdout().flush().unwrap();
+    loop {
+        let mut line = String::new();
+        if io::stdin().read_line(&mut line).unwrap() == 0 { break; }
+        let passes: usize = line.trim().parse().unwrap();
+        if passes == 0 { break; }
+        assert!(passes <= 4096);
+        let start = Instant::now();
+        let sum = run(&p, &blocks, n, &mut out, passes, owned);
+        let ns = start.elapsed().as_nanos();
+        assert_eq!(sum, expected * passes);
+        assert_eq!(expected, verify(&p, &raw, &blocks, n, &mut out, owned));
+        assert_eq!(window, (out.as_ptr(), out.len(), out.capacity()));
+        println!("ok {} {} {}", passes, ns, sum);
+        io::stdout().flush().unwrap();
+    }
+    let start = Instant::now();
+    drop(out);
+    println!("free {}", start.elapsed().as_nanos());
+}

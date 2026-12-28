@@ -17,7 +17,26 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
+
+      - name: Confirm the exact commit under test
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          git rev-parse HEAD
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+
+      - name: Verify source inputs without a Git index
+        run: |
+          tree=$(mktemp -d)
+          git archive HEAD | tar -x -C "$tree"
+          bash "$tree/ci/check_inputs.sh"
+          touch "$tree/src/unlisted.rt"
+          if bash "$tree/ci/check_inputs.sh" >/dev/null 2>&1; then
+            echo "Accepted a source file missing from the manifest" >&2
+            exit 1
+          fi
 
       - name: Restore the pinned compiler
         run: |

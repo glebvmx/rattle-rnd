@@ -2,6 +2,18 @@
 
 These experiments cover buffer policies, an early comparison with liblz4 and a direct comparison of the paired decoder with v0.1.2 on independent data.
 
+## Strict decoding in 0.1.4
+
+The [performance section](STRICT_LZ4.md#13-measuring-the-cost) compares the 0.1.3 and 0.1.4 permissive entry points, both 0.1.4 strict allocation policies, a separate pass over the compressed block and liblz4 1.12.0. The matrix uses 18 balanced rounds of four passes over 18 inputs on CPU 4 of a Ryzen 9 5900X.
+
+Strict reuse took 1.09% less time than permissive reuse in this run. Even the two identical permissive executables showed a small systematic difference, so the experiment cannot establish a speedup. A separate pass took 57.90% more time than strict reuse. Strict reuse achieved 87.54% of liblz4 throughput across the matrix.
+
+[Protocol](../benchmark/strict_perf/README.md) · [Timings](measurements/strict.csv) · [Environment and peak memory](measurements/strict.json)
+
+```sh
+python3 benchmark/strict_perf/analyze.py docs/measurements/strict.csv
+```
+
 ## Reusing a window in r1
 
 One Ryzen 9 5900X core (CPU 4), Linux x86-64, THP always and the powersave governor. Each input is one independent raw block produced with LZ4_compress_default 1.10.0. Four driver invocations ran five rounds each. Each invocation dropped its first round. The four modes rotate within each round. The timer excludes file access and byte comparison. The reuse modes touch the output before timing. Each rate divides output bytes by the median of 16 durations. MB is decimal.
