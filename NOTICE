@@ -11,5 +11,5 @@ other projects lies in the folders named third_party, with its licenses.
 rattle-rnd includes modifications to the LZ4 example and adds a reusable window,
 proofs and test drivers. NOTICE.rattle records upstream acknowledgments.
 The LZ4 C reference implementation in benchmark/ uses the BSD 2-Clause
-terms reproduced at the top of lz4_reference.c. See docs/ for the separate
-terms of the upstream format notes and the Linux example.
+terms reproduced at the top of lz4_reference.c. Yann Collet wrote the
+upstream block format description in docs/lz4_Block_format.md.

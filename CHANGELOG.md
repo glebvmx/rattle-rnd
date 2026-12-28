@@ -1,16 +1,16 @@
 # Changelog
 
-## v0.1.3 (unreleased)
+## v0.1.3
 
 - Decode up to two short sequences after a shared bounds check. The decoder reads the second token before copying the first match and can resume at that token if it needs the general parser.
 - Extend the AnTT proof and run the paired decoder from the current checkout with `bazel test //ci:decode_test`. The block model, public API and 64-byte slack are unchanged.
-- Keep the Bazel module source-only. The [v0.1.0 programs](https://github.com/glebvmx/rattle-rnd/releases/tag/v0.1.0) still run the original decoder.
+- Keep the Bazel module source-only.
 
 ## v0.1.2
 
 The decoder, its proofs and the v0.1.0 programs are unchanged.
 
-- Moved the archive with the v0.1.0 programs from the source tree to the [v0.1.0 release](https://github.com/glebvmx/rattle-rnd/releases/tag/v0.1.0). `ci/check.sh` downloads it and checks its SHA-256 digest.
+- Moved the v0.1.0 programs out of the source tree so the Bazel module contains only source files.
 
 ## v0.1.1
 

@@ -15,10 +15,10 @@ One Ryzen 9 5900X core (CPU 4), Linux x86-64, THP always and the powersave gover
 
 On the archive the size hint took 90.13 ms and reuse took 62.92 ms. This gives **43.24% more throughput** or about 30.2% less time. Clearing the reusable window inside the timer took 84.08 ms including decoding. That control isolates the explicit fill more closely. The allocating comparison also includes page and allocator effects.
 
-[Per-call times and stream hashes](measurements/r1.json) allow recalculation without access to the original files. To repeat the procedure on another block, extract the [distribution](../README.md#quick-start) and run the following four times.
+[Per-call times and stream hashes](measurements/r1.json) allow recalculation without access to the original files. To measure the current decoder on another block, [build the drivers](DEVELOPMENT.md#building) and run the following four times. The table above records the original r1 decoder.
 
 ```sh
-./rattle-rnd-v0.1.0/reuse block.lz4 original 5
+./bazel-bin/reuse/reuse block.lz4 original 5
 ```
 
 The columns are mode and nanoseconds. Drop the first four lines of each run. Modes 0, 1, 2 and 3 select decode, capacity, reuse and clear plus reuse. For each mode, divide 1,000 times the number of original bytes by median nanoseconds.

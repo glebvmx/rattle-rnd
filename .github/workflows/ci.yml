@@ -19,9 +19,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Check source hashes and exercise the archived v0.1.0 programs
-        run: bash ci/check.sh
-
       - name: Restore the pinned compiler
         run: |
           curl -fsSL -o "$RUNNER_TEMP/rattle.deb" \
@@ -36,6 +33,9 @@ jobs:
           ln -s ../../rattle/rattle vendor/rattle
           packaging/use-system-rattle.sh
 
+      - name: Verify source hashes and test the current drivers against liblz4
+        run: bash ci/check.sh
+
       - name: Check the library proofs and compare proof digests
         run: |
           bazelisk build --lockfile_mode=error //ci:proofs
@@ -43,8 +43,3 @@ jobs:
 
       - name: Test the current decoder with Bazel
         run: bazelisk test --lockfile_mode=error --test_output=errors //ci:decode_test
-
-      - name: Check the two driver sources without linking a new verdict
-        run: |
-          bazelisk run --lockfile_mode=error //decompress:decompress.dev
-          bazelisk run --lockfile_mode=error //reuse:reuse.dev
