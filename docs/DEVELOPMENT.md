@@ -10,25 +10,17 @@ compiler. `.bazelversion` pins Bazel 9.3.1, which bazelisk reads.
 
 ### The compiler from a .deb
 
-Bootstrapping the compiler takes hours, so pack it once and install it
-anywhere:
+Follow the [download and verification instructions](../README.md#rattle-compiler)
+for the separate [compiler release](https://github.com/glebvmx/rattle-rnd/releases/tag/compiler-0.1.0-git3237c1496).
+The package installs the static compiler in `/usr/bin/rattle` and its license
+and notices under `/usr/share/doc/rattle`.
 
-```sh
-packaging/debian/build-deb.sh ../rattle/rattle/build/rattle
-sudo dpkg -i dist/rattle_0.1.0+git3237c1496-1_amd64.deb
-```
-
-The package installs `/usr/bin/rattle`, its license and its notices under
-`/usr/share/doc/rattle`. It is a static x86-64 executable and needs a CPU
-with AVX2. The same package is attached to the
-[compiler-0.1.0-git3237c1496 release](https://github.com/glebvmx/rattle-rnd/releases/tag/compiler-0.1.0-git3237c1496).
-
-With the package installed, a fresh machine needs only the Rattle sources of
-the commit that the compiler was built from, and the compiler from the package:
+From a fresh checkout or an unpacked library release, place the matching
+Rattle sources alongside the project. The relative link starts in `vendor/`.
 
 ```sh
 git clone https://github.com/anthropics/rattle.git ../rattle
-git -C ../rattle checkout 3237c1496
+git -C ../rattle checkout 3237c1496bb7566637d2bacf51c67d8c984d4e56
 mkdir -p vendor
 ln -s ../../rattle/rattle vendor/rattle
 packaging/use-system-rattle.sh
@@ -38,6 +30,15 @@ bazelisk build --lockfile_mode=error //decompress:decompress //reuse:reuse
 `vendor/rattle` is the `rattle` folder of that checkout: the Bazel module with
 the build rules, the standard library and the logic. The folder `vendor` is
 not in this repository, so a fresh clone needs the `mkdir`.
+
+### Publishing a compiler package
+
+Keep compiler releases under `compiler-*` tags, separate from library tags
+such as `v0.1.4`. Use the existing package for a pinned compiler. For a new
+compiler version, record the full upstream revision, package SHA-256 and
+executable SHA-256. Keep existing assets available and leave the latest
+release designation with the library. Update the CI pins and setup guide
+together when changing the toolchain.
 
 ### The compiler from its bootstrap
 

@@ -2,7 +2,7 @@
 
 **An LZ4 block decoder in [Rattle](https://github.com/anthropics/rattle) with machine-checked AnTT proofs.** Decode one independent block at a time or reuse a caller-owned output window across blocks.
 
-[Use as a library](#use-as-a-library) · [Run the checks](#reproduce-the-checks) · [API](docs/API.md) · [Architecture](docs/ARCHITECTURE.md) · [Proofs](docs/VERIFICATION.md) · [Measurements](docs/BENCHMARKS.md) · [Changes](CHANGELOG.md)
+[Use as a library](#use-as-a-library) · [Rattle compiler](#rattle-compiler) · [Run the checks](#reproduce-the-checks) · [API](docs/API.md) · [Architecture](docs/ARCHITECTURE.md) · [Proofs](docs/VERIFICATION.md) · [Measurements](docs/BENCHMARKS.md) · [Changes](CHANGELOG.md)
 
 Supply a **raw LZ4 block**. A framed `.lz4` file needs a frame reader first. This research implementation has no output quota. Use bounded, trusted inputs.
 
@@ -84,6 +84,25 @@ The [decoder](src/lib.rt) agrees with the [permissive model](specs/Lz4.antt) or 
 ## What changed on one workload
 
 On a Ryzen 9 5900X, one source archive decoded at **4,170 MB/s** using a reused window and **2,911 MB/s** using the size hint. The 43.24% difference includes allocation and page costs. The [measurements](docs/BENCHMARKS.md) separate explicit clearing, other corpora and a later comparison with liblz4.
+
+## Rattle compiler
+
+The LZ4 archive contains source only. For Linux x86-64 with AVX2, this project distributes a [separate Debian package](https://github.com/glebvmx/rattle-rnd/releases/tag/compiler-0.1.0-git3237c1496) built from [Anthropic Rattle at `3237c1496`](https://github.com/anthropics/rattle/tree/3237c1496bb7566637d2bacf51c67d8c984d4e56). This is the compiler used in CI.
+
+[Download the amd64 package](https://github.com/glebvmx/rattle-rnd/releases/download/compiler-0.1.0-git3237c1496/rattle_0.1.0%2Bgit3237c1496-1_amd64.deb) or run these commands to download it, check the package before installation and verify the installed compiler.
+
+```sh
+(
+  set -eu
+  deb=rattle_0.1.0+git3237c1496-1_amd64.deb
+  curl -fsSL 'https://github.com/glebvmx/rattle-rnd/releases/download/compiler-0.1.0-git3237c1496/rattle_0.1.0%2Bgit3237c1496-1_amd64.deb' -o "$deb"
+  echo "172a04715f6b81da1eb25130a6d928dc976da7d3830767499f71b110fd500505  $deb" | sha256sum --strict --check -
+  sudo dpkg -i "$deb"
+  echo "f33002fbf311d44a0c1d4df229dbcbed5bdb06e401a992fb12f615fdc35747e0  /usr/bin/rattle" | sha256sum --strict --check -
+)
+```
+
+Next, [connect the matching Rattle sources](docs/DEVELOPMENT.md#the-compiler-from-a-deb) for the Bazel rules, standard library and logic.
 
 ## Reproduce the checks
 
