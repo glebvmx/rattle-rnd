@@ -41,7 +41,7 @@ Suppose there were a predicate on decoded bytes alone that decided conformance. 
 
 ## 4. What the original proof guarantees
 
-In [0.1.3](https://github.com/glebvmx/rattle-rnd/tree/450fb2a27efc87268895c3a9b51ef98912d0ad8b), [Lz4.next_sequence](../specs/Lz4.antt) takes the decoded prefix as its state. It appends the literals, looks at the input remainder, then either finishes or expands one match. An empty remainder after a match still needs another token. This already enforces a literal-only final sequence.
+In [0.1.3](https://github.com/glebvmx/rattle-rnd/tree/450fb2a27efc87268895c3a9b51ef98912d0ad8b), [Lz4.next_sequence](https://github.com/glebvmx/rattle-rnd/blob/450fb2a27efc87268895c3a9b51ef98912d0ad8b/specs/Lz4.antt) takes the decoded prefix as its state. It appends the literals, looks at the input remainder, then either finishes or expands one match. An empty remainder after a match still needs another token. This already enforces a literal-only final sequence.
 
 The implementation uses an initialized vector whose physical length can exceed the decoded length. Its contract compares the logical prefix with the model. Both example blocks satisfy the original grammar and return the same prefix. No proof about that return value requires remembering which A came from a literal.
 
