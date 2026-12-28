@@ -2,7 +2,7 @@
 # Consume the pinned source archive as an external module. No registry writes.
 set -euo pipefail
 if [[ $# != 2 || ! -f $1 || ! $2 =~ ^[0-9a-f]{64}$ ]]; then
-    echo "Usage: bash $0 rattle_lz4_block-0.1.5.tar.gz SHA256" >&2
+    echo "Usage: bash $0 source.tar.gz SHA256" >&2
     exit 2
 fi
 
@@ -19,7 +19,10 @@ trap cleanup EXIT
 cp -- "$1" "$work/source.tar.gz"
 cd "$work"
 printf '%s  source.tar.gz\n' "$2" | sha256sum --strict --check -
-prefix=rattle_lz4_block-0.1.5
+# Find the version in the archive, even when the caller renamed the file.
+prefix=$(tar -tzf source.tar.gz | sed -n '1s|/$||p')
+[[ $prefix =~ ^rattle_lz4_block-([0-9]+\.[0-9]+\.[0-9]+)$ ]]
+version=${BASH_REMATCH[1]}
 tar -xzf source.tar.gz
 test ! -e "$prefix/docs/kernel_lz4_decompress.c"
 for path in benchmark/lz4.{c,h} benchmark/lz4_reference.{c,h} docs/lz4_Block_format.md \
@@ -29,12 +32,12 @@ done
 bash "$prefix/ci/check_inputs.sh"
 
 module=registry/modules/rattle_lz4_block
-mkdir -p "$module/0.1.5" probe
+mkdir -p "$module/$version" probe
 echo '{}' >registry/bazel_registry.json
-echo '{"versions":["0.1.5"],"yanked_versions":{}}' >"$module/metadata.json"
-cp "$prefix/MODULE.bazel" "$module/0.1.5/"
+printf '{"versions":["%s"],"yanked_versions":{}}\n' "$version" >"$module/metadata.json"
+cp "$prefix/MODULE.bazel" "$module/$version/"
 integrity=$(openssl dgst -sha256 -binary source.tar.gz | openssl base64 -A)
-cat >"$module/0.1.5/source.json" <<JSON
+cat >"$module/$version/source.json" <<JSON
 {"url":"file://$work/source.tar.gz","integrity":"sha256-$integrity","strip_prefix":"$prefix"}
 JSON
 
@@ -47,7 +50,7 @@ common --registry=file://$work/registry
 RC
 cat >MODULE.bazel <<BZL
 module(name = "lz4_consumer")
-bazel_dep(name = "rattle_lz4_block", version = "0.1.5")
+bazel_dep(name = "rattle_lz4_block", version = "$version")
 bazel_dep(name = "rattle")
 local_path_override(module_name = "rattle", path = "$rattle")
 BZL
