@@ -1,106 +1,71 @@
--- Copyright 2026 Anthropic PBC
+-- Copyright 2026 Gleb Orlioglo (glebvmx)
 -- SPDX-License-Identifier: Apache-2.0
 
--- Reading from the front of a list of bits or of bytes.
-
-from Prim.Native.Nat use suc, zero, ℕ
-from native.Bool use eqb, leb, ltb
+-- A raw block has no backtracking, dictionary or bit-level operations.
+-- The cursor is the unread suffix. A successful field exposes its new
+-- cursor even when the field itself has length zero.
+from Prim.Native.Nat use ℕ, zero, suc
+from native.Bool use leb, eqb
 from native.List use length
-from std.Bool use Bool, false, true
-from std.List use List, [], ◌∷◌
-from std.Option use Option, none, some
+from std.Bool use Bool, true, false, cond
+from std.List use List, ◌∷◌, []
+from std.Option use Option, some, none, map
+
+abbrev pub Cursor : Type 0
+Cursor = List ℕ
+
+abbrev pub Parser : Type 0 → Type 0
+Parser X = Cursor → Option (X × Cursor)
 
 infix 40 ◌==◌
-abbrev pub ◌==◌ : ℕ → ℕ → Bool
-◌==◌ = eqb
-
-infix 40 ◌<?◌
-abbrev pub ◌<?◌ : ℕ → ℕ → Bool
-◌<?◌ = ltb
-
 infix 40 ◌≤?◌
-abbrev pub ◌≤?◌ : ℕ → ℕ → Bool
-◌≤?◌ = leb
-
 infixr 5 if◌then◌else◌
-unfoldable pub if◌then◌else◌ {ℓ} : {X : Type ℓ} → Bool → X → X → X
-if true then x else y = x
-if false then x else y = y
+abbrev pub ◌==◌ : ℕ → ℕ → Bool
+x == y = eqb x y
+abbrev pub ◌≤?◌ : ℕ → ℕ → Bool
+x ≤? y = leb x y
+unfoldable pub if◌then◌else◌ : {C : Type 0} → Bool → C → C → C
+if bit then a else b = cond bit a b
 
--- A parser gives a value and the input that it left, or `none` if the input is wrong or ends early.
-abbrev pub Parser : Type 0 → Type 0
-Parser A = List ℕ → Option (A × List ℕ)
-
--- what a parser gives, from what its function in `src/` returned and left
+-- Join the two parts of the Rust-style calling convention, then
+-- consume a field by handing both parts to the next stage.
 infix 60 ◌leaving◌
-unfoldable pub ◌leaving◌ : {A : Type 0} → Option A → List ℕ → Option (A × List ℕ)
-none leaving rest = none
-some x leaving rest = some (x, rest)
+unfoldable pub ◌leaving◌ : {X : Type 0} → Option X → Cursor → Option (X × Cursor)
+value leaving bytes = map (λ item. (item, bytes)) value
 
-unfoldable pub and_then {ℓ} :
-    {A : Type 0} {X : Type ℓ} → Option (A × List ℕ) → (A → List ℕ → Option X) → Option X
-and_then none rest = none
-and_then (some found) rest = rest found.0 found.1
+unfoldable pub and_then : {X Y : Type 0}
+    → Option (X × Cursor) → (X → Cursor → Option Y) → Option Y
+and_then field resume = elim field [ some pair ↦ resume pair.0 pair.1 | none ↦ none ]
 
-mod _ {A B : Type 0} where
-  infixl 10 ◌>>=◌
-  abbrev pub ◌>>=◌ : Parser A → (A → Parser B) → Parser B
-  p >>= rest = λ input. and_then (p input) rest
-
-  infixl 10 ◌>>◌
-  abbrev pub ◌>>◌ : Parser A → Parser B → Parser B
-  p >> q = p >>= λ _. q
-
-mod _ {A : Type 0} where
-  abbrev pub pure : A → Parser A
-  pure x input = some (x, input)
-
-  abbrev pub fail : Parser A
-  fail input = none
-
-  -- q, if p fails
-  infixr 8 ◌<|>◌
-  unfoldable pub ◌<|>◌ : Parser A → Parser A → Parser A
-  p <|> q = λ input. elim (p input) [ none ↦ q input | some found ↦ some found ]
-
-  -- what p gives, if it takes the whole input
-  abbrev pub all_of : Parser A → List ℕ → Option A
-  all_of p input = and_then (p input) λ x rest. if length rest == 0 then some x else none
+abbrev pub pure : {X : Type 0} → X → Parser X
+pure value bytes = some (value, bytes)
 
 unfoldable pub next : Parser ℕ
-next [] = none
-next (x ∷ rest) = some (x, rest)
+next input = elim input [ [] ↦ none | b ∷ tail ↦ some (b, tail) ]
 
--- the input that is left, which it doesn't take
-abbrev pub peek : Parser (List ℕ)
-peek input = some (input, input)
+abbrev pub peek : Parser Cursor
+peek bytes = pure bytes bytes
 
 abbrev pub require : Bool → Parser Unit
-require holds = if holds then pure tt else fail
+require bit bytes = if bit then some (tt, bytes) else none
 
-unfoldable pub times : {A : Type 0} → ℕ → Parser A → Parser (List A)
-times zero p = pure []
-times (suc n) p = do x ← p; xs ← times n p; pure (x ∷ xs)
+-- The flag distinguishes the final literal run / last extension byte
+-- from an instruction to read the next token / extension byte.
+abbrev pub Turn : Type 0 → Type 0
+Turn X = Bool × X
 
-abbrev pub skip : ℕ → Parser Unit
-skip n = times n next >> pure tt
+abbrev pub done : {X : Type 0} → X → Turn X
+done value = (true, value)
 
-unfoldable pub expect : List ℕ → Parser Unit
-expect [] = pure tt
-expect (x ∷ xs) = do found ← next; require (found == x); expect xs
+abbrev pub again : {X : Type 0} → X → Turn X
+again value = (false, value)
 
--- ---- loops
+-- Each nonterminal transition consumes at least one byte. The proofs
+-- show the result is independent of the budget above that bound.
+unfoldable pub at_most : {X : Type 0} → (X → Parser (Turn X)) → ℕ → Turn X → Parser X
+at_most _ _ (true, value) input = some (value, input)
+at_most _ zero (false, _) _ = none
+at_most advance (suc k) (false, seed) input = and_then (advance seed input) (at_most advance k)
 
-pub data Turn (S : Type 0) : Type 0 where
-  again : S → Turn S
-  done : S → Turn S
-
-mod _ {S : Type 0} (step : S → Parser (Turn S)) where
-  unfoldable pub at_most : (turns : ℕ) → Turn S → Parser S
-  at_most _ (done s) = pure s
-  at_most zero (again s) = fail
-  at_most (suc turns) (again s) = step s >>= at_most turns
-
-  -- Steps until one is done. Each step takes some input, so the bound on the turns is never met.
-  abbrev pub loop : S → Parser S
-  loop s input = at_most (suc (length input)) (again s) input
+abbrev pub loop : {X : Type 0} → (X → Parser (Turn X)) → X → Parser X
+loop step seed input = at_most step (suc (length input)) (again seed) input

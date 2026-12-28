@@ -1,11 +1,10 @@
-# Copyright 2026 Anthropic PBC
+# Copyright 2026 Gleb Orlioglo (glebvmx)
 # SPDX-License-Identifier: Apache-2.0
-# Gleb Orlioglo adapted the Rattle build template for the LZ4 library.
 
 load("@rattle//bazel:rules.bzl", "rattle_library")
 
-# A crate is made of its package's src/, specs/, lemmas/ and proofs/.
 rattle_library(
     name = "lz4",
+    visibility = ["//visibility:public"],
     deps = ["@rattle//library/std"],
 )

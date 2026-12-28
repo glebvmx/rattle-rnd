@@ -68,6 +68,10 @@ the verdict on the program.
 
 ## The benchmark
 
+The [build script](../benchmark/build.sh) needs curl, sha256sum and GCC.
+It verifies both C reference inputs before compiling them and discards
+the downloaded sources when it exits. The production library is pure Rattle.
+
 ```sh
 benchmark/build.sh
 benchmark/run.sh <corpus-file>

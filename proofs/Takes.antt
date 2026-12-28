@@ -1,67 +1,130 @@
 -- Copyright 2026 Gleb Orlioglo (glebvmx)
--- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- rattle-rnd adapted the zlib parser progress lemmas to LZ4 sequences.
 
--- Each turn of each loop takes some input.
-
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌
-from Rattle.lz4.crate.proofs.Parsing use
-    Takes, takes-bind as bind, takes-if, takes-less, takes-loop, takes-next, takes-pure,
-    takes-require, takes-times
+-- Token progress follows from the byte layout, independently of how
+-- a particular policy summarizes the matches that it has seen.
+from Prim.Native.Nat use ℕ, zero, suc, ◌<◌, ◌≤◌, ◌+◌
+from Rattle.lz4.crate.proofs.Parsing use Progress
+from Rattle.lz4.specs.Parser use
+    Cursor, Turn, done, again, at_most, and_then, next, require, if◌then◌else◌, ◌==◌, ◌≤?◌
 from Rattle.lz4.specs.Lz4 use
-    extended, literal_length, literals, match_length, min_match, next_byte, next_sequence, offset_of
-use Rattle.lz4.specs.Strict as strict
-from Rattle.lz4.specs.Parser use and_then, next, peek, pure, require, times
-from std.List use List
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+    next_byte, literal_length, match_length, literal_field, match_field, literals, offset_of,
+    sequence, next_sequence, max_length, slice_short, slice_ok, copy_back
+use Rattle.lz4.specs.Strict as S
+from native.Decide use dec_le
+from native.List use length, take, drop, length-drop
+from std.Bool use Bool, true, false
+from std.List use [], ◌∷◌, ◌++◌
+from std.Option use Option, none, some
+from std.Path use ◌≡◌, ap, refl
 
-takes-peek : Takes 0 peek
-takes-peek = record { after = λ input found is. (0, omega, omega, cc) }
+-- Discharge a guard without changing any cursor.
+passed : {X : Type 0} {c : Bool} {src : Cursor} {k : Unit → Cursor → Option X} {x : X}
+    → and_then (require c src) k ≡ some x → k tt src ≡ some x
+unfolding if◌then◌else◌ and_then
+passed {c = false} h = absurd cc
+passed {c = true} h = h
 
-pub takes-next_byte : (total : ℕ) → Takes 1 (next_byte total)
-unfolding next_byte
-takes-next_byte total = bind takes-next λ _. bind (takes-require _) λ _. takes-pure
+pub takes-next_byte : Progress next_byte
+unfolding next_byte next and_then
+takes-next_byte total [] _ _ h = absurd cc
+takes-next_byte total (b ∷ tail) _ rest h =
+    let check = passed {c = total + b ≤? max_length} {src = tail} h in
+    let same : rest ≡ tail = cc in
+    omega (ap length same)
 
-pub takes-literal_length : (token : ℕ) → Takes 0 (literal_length token)
-unfolding literal_length extended
-takes-literal_length token = takes-if _ (takes-loop next_byte takes-next_byte 15) takes-pure
+-- Extension bytes may consume the whole tail. They can never yield
+-- more input than they received, including the terminating byte.
+extent : (n m : ℕ) (src : Cursor) (count : ℕ) (tail : Cursor)
+    → at_most next_byte n (again m) src ≡ some (count, tail) → length tail ≤ length src
+unfolding at_most and_then
+extent zero _ _ _ _ h = absurd cc
+extent (suc n) m src count tail h = after (extent n) (next_byte m src) refl h
+  where
+    after : ((v : ℕ) (xs : Cursor) (a : ℕ) (ys : Cursor)
+              → at_most next_byte n (again v) xs ≡ some (a, ys) → length ys ≤ length xs)
+        → (r : Option (Turn ℕ × Cursor)) → next_byte m src ≡ r
+        → and_then r (at_most next_byte n) ≡ some (count, tail) → length tail ≤ length src
+    after _ none _ impossible = absurd cc
+    after recur (some ((false, base), rest)) step h =
+        omega (takes-next_byte m src _ rest step, recur base rest count tail h)
+    after _ (some ((true, base), rest)) step h =
+        let same : tail ≡ rest = cc in omega (takes-next_byte m src _ rest step, ap length same)
 
-pub takes-match_length : (token : ℕ) → Takes 0 (match_length token)
-unfolding match_length extended
-takes-match_length token =
-    takes-if _ (takes-loop next_byte takes-next_byte (15 + min_match)) takes-pure
+payload : (token : ℕ) (src : Cursor) (n : ℕ) (tail : Cursor)
+    → literal_length token src ≡ some (n, tail) → length tail ≤ length src
+unfolding literal_length if◌then◌else◌
+payload tok src n tail h = classify (literal_field tok == 15) refl
+  where
+    classify : (c : Bool) → (literal_field tok == 15) ≡ c → length tail ≤ length src
+    classify true e = extent (suc (length src)) 15 src n tail (rw e at h)
+    classify false e = grind_qf (rw e at h)
 
-pub takes-offset_of : Takes 1 offset_of
-unfolding offset_of
-takes-offset_of = bind takes-next λ _. bind takes-next λ _. takes-pure
+run : (token : ℕ) (src : Cursor) (n : ℕ) (tail : Cursor)
+    → match_length token src ≡ some (n, tail) → length tail ≤ length src
+unfolding match_length if◌then◌else◌
+run tok src n tail h = classify (match_field tok == 15) refl
+  where
+    classify : (c : Bool) → (match_field tok == 15) ≡ c → length tail ≤ length src
+    classify true e = extent (suc (length src)) 19 src n tail (rw e at h)
+    classify false e = grind_qf (rw e at h)
 
-pub takes-literals : (n : ℕ) → Takes 0 (literals n)
-unfolding literals
-takes-literals n = takes-times n takes-next
+-- Expose one successful intermediate cursor, with the premise that
+-- was needed to reach it.
+field : {X Y : Type 0} (d : Option (X × Cursor)) {k : X → Cursor → Option Y} {y : Y}
+    → and_then d k ≡ some y
+    → (v : X) × (r : Cursor) × (d ≡ some (v, r)) × (k v r ≡ some y)
+unfolding and_then
+field none h = absurd cc
+field (some c) h = (c.0, c.1, refl, h)
 
-pub takes-next_sequence : (out : List ℕ) → Takes 1 (next_sequence out)
+offset_shrinks : (bytes : Cursor) (d : ℕ) (rest : Cursor)
+    → offset_of bytes ≡ some (d, rest) → length rest < length bytes
+unfolding offset_of next and_then
+offset_shrinks [] _ _ h = absurd cc
+offset_shrinks (_ ∷ []) _ _ h = absurd cc
+offset_shrinks (_ ∷ _ ∷ xs) _ rest h =
+    let same : rest ≡ xs = cc in omega (ap length same)
+
+consumes : {X : Type 0} (finish resume : Cursor → ℕ → X) (out src : Cursor)
+    (t : Turn X) (tail : Cursor) → sequence finish resume out src ≡ some (t, tail)
+    → length tail < length src
+unfolding next and_then if◌then◌else◌
+consumes finish resume out [] _ _ h = absurd cc
+consumes {X} finish resume out (b ∷ src) t tail h =
+    let (n, body, size, more) = field (literal_length b src) h in
+    let body_bound = payload b src n body size in
+    elim (dec_le n (length body)) [
+      no short ↦ absurd (cc (rw (slice_short n body omega) at more))
+      | yes fits ↦
+        let suffix = drop n body in
+        let after : length suffix ≤ length src = omega (length-drop n body) in
+        let valid = rw (slice_ok n body fits) at more in
+        let bytes = out ++ take n body in
+        check b src n bytes suffix after (length suffix == 0) valid ]
+  where
+    check : (token : ℕ) (xs : Cursor) (n : ℕ) (bytes rest : Cursor)
+        → length rest ≤ length xs → (c : Bool)
+        → (if◌then◌else◌ {C = Cursor → Option (Turn X × Cursor)} c (λ suffix. some (done (finish bytes n), suffix)) λ start.
+             and_then (offset_of start) λ d after.
+             and_then (require (1 ≤? d) after) λ _ low.
+             and_then (require (d ≤? length bytes) low) λ _ ok.
+             and_then (match_length token ok) λ m last.
+             some (again (resume (copy_back m d bytes) m), last)) rest ≡ some (t, tail)
+        → length tail < suc (length xs)
+    check token xs n bytes rest bound true v = grind_qf
+    check token xs n bytes rest bound false v =
+        let (d, after, read, low) = field (offset_of rest) v in
+        let high = passed {c = 1 ≤? d} {src = after} low in
+        let safe = passed {c = d ≤? length bytes} {src = after} high in
+        let (m, last, size, end) = field (match_length token after) safe in
+        let same : tail ≡ last = cc in
+        omega (offset_shrinks rest d after read, run token after m last size, ap length same)
+
+pub takes-next_sequence : Progress next_sequence
 unfolding next_sequence
-takes-next_sequence out = bind takes-next λ token.
-    bind (takes-literal_length token) λ lit_len.
-    bind (takes-literals lit_len) λ literals.
-    bind takes-peek λ rest.
-    takes-if _ takes-pure (
-      takes-less (bind takes-offset_of λ offset.
-        bind (takes-require _) λ _.
-        bind (takes-require _) λ _.
-        bind (takes-match_length token) λ len.
-        takes-pure))
+takes-next_sequence = consumes (λ out _. out) (λ out _. out)
 
-pub takes-strict : (out : strict.State) → Takes 1 (strict.next_sequence out)
-unfolding strict.next_sequence
-takes-strict out = bind takes-next λ token.
-    bind (takes-literal_length token) λ lit_len.
-    bind (takes-literals lit_len) λ literals.
-    bind takes-peek λ rest.
-    takes-if _ takes-pure (
-      takes-less (bind takes-offset_of λ offset.
-        bind (takes-require _) λ _.
-        bind (takes-require _) λ _.
-        bind (takes-match_length token) λ len.
-        takes-pure))
+pub takes-strict : Progress S.next_sequence
+unfolding S.next_sequence
+takes-strict s = consumes (λ out n. (out, (s.1.0, n))) (λ out m. (out, (m, 0))) s.0

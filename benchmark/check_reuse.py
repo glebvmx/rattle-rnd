@@ -5,10 +5,9 @@ import os
 from pathlib import Path
 from random import Random
 import subprocess
-import sys
 from tempfile import TemporaryDirectory
 
-from model import decode, literal_length, match_length
+from model import decode, read_length
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -79,19 +78,19 @@ def paired_sequences():
 def valid_end(block, size):
     """Given a complete permissive parse, check the last match's output position."""
     # Extended lengths can consume hundreds of bytes before a 65535-byte literal run.
-    rest = memoryview(block)
+    pos = 0
     produced, last_start = 0, None
-    while rest:
-        token = rest[0]
-        literals, rest = literal_length(token)(rest[1:])
+    while pos < len(block):
+        token = block[pos]
+        literals, pos = read_length(block, pos + 1, token >> 4)
         produced += literals
-        rest = rest[literals:]
-        if not rest:
+        pos += literals
+        if pos == len(block):
             if produced != size:
                 raise AssertionError((produced, size))
             return last_start is None or (literals >= 5 and last_start + 12 <= size)
         last_start = produced
-        length, rest = match_length(token)(rest[2:])  # Skip the validated offset.
+        length, pos = read_length(block, pos + 2, token & 15, 4)
         produced += length
     raise AssertionError("permissive input missing its final token")
 
@@ -131,7 +130,6 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--legacy", action="store_true", help="only test the original permissive APIs")
     legacy = parser.parse_args().legacy
-    sys.setrecursionlimit(5000)
     rng = Random(71221)
     blocks = examples(rng)
     targeted = len(blocks)
@@ -140,7 +138,7 @@ def main():
 
     blocks.extend(paired_sequences())
 
-    # The maximum offset needs a longer prefix than the recursive model handles.
+    # Check the maximum offset against a known expansion, too.
     prefix = rng.randbytes(65535)
     blocks.append(sequence(prefix, 65, 65535) + sequence(b"tail!"))
     cli = 0
@@ -153,11 +151,9 @@ def main():
             for i, block in enumerate(blocks[start:start + 128], start):
                 src, ref = folder / f"{i}.in", folder / f"{i}.ref"
                 src.write_bytes(block)
-                if i == len(blocks) - 1:
-                    expected = prefix + prefix[:65] + b"tail!"
-                else:
-                    result = decode(list(block))
-                    expected = None if result is None else bytes(result)
+                expected = decode(block)
+                if i == len(blocks) - 1 and expected != prefix + prefix[:65] + b"tail!":
+                    raise AssertionError("maximum offset expansion")
                 if expected is not None:
                     ref.write_bytes(expected)
                 cmd.extend([src.name, ref.name if expected is not None else "-"])

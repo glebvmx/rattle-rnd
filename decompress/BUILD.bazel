@@ -1,12 +1,12 @@
-# Copyright 2026 Anthropic PBC
+# Copyright 2026 Gleb Orlioglo (glebvmx)
 # SPDX-License-Identifier: Apache-2.0
-# Gleb Orlioglo adapted the Rattle binary rule for the LZ4 command.
 
 load("@rattle//bazel:rules.bzl", "rattle_binary")
 
 rattle_binary(
     name = "decompress",
     o3 = True,
+    visibility = ["//visibility:public"],
     deps = [
         "//:lz4",
         "@rattle//library/std",

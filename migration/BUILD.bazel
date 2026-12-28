@@ -1,0 +1,32 @@
+"""The old model is a test-only input. Only its import paths change."""
+
+load("@rattle//bazel:rules.bzl", "rattle_library")
+load("//ci:check.bzl", "check_library")
+
+# AnTT assigns module names from paths. Put the old model in its own crate.
+genrule(
+    name = "legacy",
+    testonly = True,
+    srcs = ["@lz4_v014_source//file"],
+    outs = ["specs/V014%s.antt" % name for name in ["Parser", "Lz4", "Strict"]],
+    cmd = """
+        set -euo pipefail
+        for name in Parser Lz4 Strict; do
+            tar -xzOf "$<" "rattle_lz4_block-0.1.4/specs/$$name.antt" |
+                sed 's/^from Rattle[.]lz4[.]specs[.]/from Rattle.compat.specs.V014/' >"$(@D)/specs/V014$$name.antt"
+        done
+    """,
+)
+
+rattle_library(
+    name = "compat",
+    testonly = True,
+    specs = [":legacy", "specs/Lib.antt", "specs/Equivalence.antt"],
+    deps = ["//:lz4", "@rattle//library/std"],
+)
+
+check_library(
+    name = "proofs",
+    testonly = True,
+    library = ":compat",
+)

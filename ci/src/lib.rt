@@ -225,3 +225,33 @@ fn strict_window_slack_and_reuse() {
         }
     }
 }
+
+#[test]
+fn periodic_lanes() {
+    // A nonuniform dictionary exposes a lane copied at the wrong phase.
+    // Check the 32-byte transition on both sides of every small period.
+    let mut dirty = vec![0xadu8; 576];
+    for d in 1usize..66 {
+        for n in [7usize, 18, 19, 31, 32, 33, 63, 64, 65, 129, 273, 274, 301] {
+            let mut block = vec![0xf0 + (n - 4).min(15) as u8, 50];
+            block.extend(0u8..65);
+            block.extend_from_slice(&[d as u8, 0]);
+            if n >= 19 {
+                let mut extra = n - 19;
+                while extra >= 255 {
+                    block.push(255);
+                    extra -= 255;
+                }
+                block.push(extra as u8);
+            }
+            block.extend_from_slice(b"\x5ftail!");
+            let mut expected = Vec::new();
+            expected.extend(0u8..65);
+            for i in 0..n {
+                expected.push((65 - d + i % d) as u8);
+            }
+            expected.extend_from_slice(b"tail!");
+            modes(&block, Some(&expected[..]), true, &mut dirty);
+        }
+    }
+}

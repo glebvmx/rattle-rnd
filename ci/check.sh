@@ -9,7 +9,7 @@ export DECOMPRESS="$PWD/bazel-bin/decompress/decompress" REUSE="$PWD/bazel-bin/r
 # Keep the C reference programs next to the Python checks, outside the checkout.
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
-cp benchmark/{build.sh,*.py,lz4*.c,lz4*.h} "$scratch/"
+cp benchmark/{build.sh,*.py,lz4_ref_main.c,lz4_safe_check.c} "$scratch/"
 bash "$scratch/build.sh"
 python3 -B "$scratch/check_model.py"
 python3 -B "$scratch/check_binary.py"

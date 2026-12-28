@@ -5,6 +5,45 @@ The LZ4 decoder started in [this project][start]. The model and the proof
 work drew on Anthropic's **zlib** example. The pinned Rattle tree has no
 LZ4 example from which this decoder could have been forked.
 
+## The replacement in 0.1.5
+
+The current decoder keeps the project's paired probes, strict policy,
+public contracts and tests. It uses the [raw block specification][block]
+to define the shared sequence grammar and a periodic dictionary for
+match expansion. Rattle, AnTT, the standard library and Bazel remain
+external dependencies. The benchmark uses the two [pinned LZ4 inputs][lz4]
+only while building the C controls. The [migration proof][proof] compares
+the new model to the old model in a separate test-only crate.
+
+The developers had access to the earlier sources. This is an independent
+reimplementation after a source audit. No formal clean-room process was used.
+The map below describes the historical release. It also records the work
+that informed the new design.
+
+### How the replacement was checked
+
+Run `python3 ci/audit_sources.py` at the project root after connecting
+the [pinned Rattle checkout](DEVELOPMENT.md#building). It reads Git objects
+at the pinned commit, including the port under `third_party`. It checks
+exact file content and consecutive groups of four lines after removing
+comments, punctuation-only lines and whitespace.
+
+For the candidate, the scan compared 22 project files with 28,209 regular
+`.rt` and `.antt` paths in the upstream Rattle tree. It found zero identical
+files and two overlapping groups of standard library imports in
+[the decoder proof](../proofs/Lz4.antt). No function or proof body matched
+that four-line test. The same scan on the previous implementation identified
+the parser, two driver modules, proof sections and output helpers.
+
+A text comparison can miss reorganized code. The review also traced the
+decoder from its first commit through the introduction of parser proofs,
+chunk copying and the strict policy. The table below lists the historical
+matches. In the replacement, a checked slice consumes literals in one
+step, a shared transition updates both output policies, and a pointwise
+invariant connects each new byte to its original dictionary position.
+The conventions for declaring a Rattle library and selecting AnTT's
+default tactic are still part of the toolchain interface.
+
 ## Project history
 
 Gleb Orlioglo (glebvmx) wrote the LZ4 grammar and decoder, integrated
@@ -37,12 +76,12 @@ Identical means a byte comparison of the release and the pinned source.
 
 ## Notices
 
-The project's own code is under [Apache-2.0](../LICENSE). Keep the
-[project notice](../NOTICE) and [Rattle acknowledgments](../NOTICE.rattle).
-The [Zlib notice](../LICENSES/Zlib.txt) is an exact copy of the
+The project's own code is under [Apache-2.0](../LICENSE). See the
+[project notice](../NOTICE) and the [upstream Rattle acknowledgments][notices].
+The [Zlib notice in the attribution correction][correction] is an exact copy of the
 [upstream notice][zlib-license]. It was missing from the published 0.1.4
 archive. This correction leaves the original archive and Git tags intact.
-The C reference carries its own [BSD terms](../benchmark/lz4_reference.c).
+The C reference carries its own [BSD terms][bsd].
 The separately packaged compiler retains its own notices.
 
 [release]: https://github.com/glebvmx/rattle-rnd/releases/tag/v0.1.4
@@ -57,3 +96,8 @@ The separately packaged compiler retains its own notices.
 [port]: https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/third_party/zlib-ng/examples/zlib/common/src/output.rt
 [zlib-license]: https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/third_party/zlib-ng/LICENSE.md
 [lz4]: https://github.com/lz4/lz4/tree/dbf3c319f9f8afafc1ce69c56ba5f5040aef04d4
+[block]: https://github.com/lz4/lz4/blob/364d0b18341aef3ea6f9e42f8f0b49d074bc36bf/doc/lz4_Block_format.md
+[proof]: ../migration/specs/Equivalence.antt
+[notices]: https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/NOTICE
+[correction]: https://github.com/glebvmx/rattle-rnd/blob/addd10df74a786593a0ae5ed8cc62e6d37e109b6/LICENSES/Zlib.txt
+[bsd]: https://github.com/lz4/lz4/blob/dbf3c319f9f8afafc1ce69c56ba5f5040aef04d4/lib/lz4.c

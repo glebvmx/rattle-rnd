@@ -3,7 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-#include "lz4_reference.h"
+#include <lz4.h>
 
 static double now_seconds(void) {
     struct timespec ts;

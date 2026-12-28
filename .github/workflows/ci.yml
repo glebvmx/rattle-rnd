@@ -60,5 +60,8 @@ jobs:
           bazelisk build --lockfile_mode=error //ci:proofs
           sha256sum --strict --check delivery/proofs.sha256
 
+      - name: Prove both decoder policies agree with v0.1.4
+        run: bazelisk build --lockfile_mode=error //migration:proofs
+
       - name: Test the current decoder with Bazel
         run: bazelisk test --lockfile_mode=error --test_output=errors //ci:decode_test
