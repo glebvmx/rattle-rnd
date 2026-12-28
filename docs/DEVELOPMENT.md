@@ -31,6 +31,35 @@ bazelisk build --lockfile_mode=error //decompress:decompress //reuse:reuse
 the build rules, the standard library and the logic. The folder `vendor` is
 not in this repository, so a fresh clone needs the `mkdir`.
 
+### Releasing a source module
+
+After the version in `MODULE.bazel` and the changelog land on `main`, wait
+for [CI](../.github/workflows/ci.yml) on that commit. In GitHub Actions, the
+owner can run [Release](../.github/workflows/release.yml) on `main`. Enter
+the module version without the leading `v`. This is a manual release decision.
+A push or a pull request cannot trigger publication.
+
+1. The package job checks the version and CI result, verifies the archive
+   against the Git tree and stores it as a single Actions artifact.
+2. The consumer job uses the stored bytes in a new Bazel project with proofs
+   enabled. It checks the decoder tests and three proof digests.
+3. Only the publisher gets `contents: write`. It rechecks the revision and CI,
+   compares the tested digest, verifies the draft asset, publishes the release
+   and compares the public download byte for byte. The workflow uses the
+   repository's short-lived token. It never updates the community registry.
+
+If the consumer or publisher fails, use **Re-run failed jobs** on that run.
+Check the draft and the tag first. A matching asset can be reused. A differing
+asset, missing original or changed commit requires investigation. Preserve
+the original bytes and digest. The release notes include SHA-256, Bazel
+integrity and the extraction prefix.
+
+Version 0.1.5 predates this workflow. It has a pinned [source revision](https://github.com/glebvmx/rattle-rnd/tree/5fdfae7de9def70c0ff9131015d52b8feb4e4057),
+a pre-existing draft and a source archive imported by Git object ID. The
+[release script](../ci/release.py) checks its original SHA-256 and the
+historical PR's CI result as well as the current main CI. It cannot recreate
+the 0.1.5 package if the import is missing.
+
 ### Publishing a compiler package
 
 Keep compiler releases under `compiler-*` tags, separate from library tags

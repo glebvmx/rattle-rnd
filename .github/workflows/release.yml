@@ -1,0 +1,93 @@
+name: Release
+run-name: Release rattle_lz4_block ${{ inputs.version }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Module version without v (for example 0.1.5)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: lz4-release
+  cancel-in-progress: false
+
+env:
+  VERSION: ${{ inputs.version }}
+
+jobs:
+  package:
+    if: >-
+      github.repository_id == '1503308665' && github.ref == 'refs/heads/main' &&
+      github.actor_id == '40228716' && github.triggering_actor == 'glebvmx'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      sha256: ${{ steps.source.outputs.sha256 }}
+      artifact: ${{ steps.store.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require green CI and verify the source tree
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 ci/release.py package
+      - name: Retain the exact archive before consumer tests
+        id: store
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: source-${{ inputs.version }}
+          path: dist/rattle_lz4_block-${{ inputs.version }}.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+
+  consumer:
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.package.outputs.artifact }}
+          merge-multiple: true
+          path: dist
+      - run: bash ci/setup_rattle.sh
+      - name: Check the external Bazel consumer with proofs
+        env:
+          SHA256: ${{ needs.package.outputs.sha256 }}
+        run: bash ci/check_archive.sh "dist/rattle_lz4_block-$VERSION.tar.gz" "$SHA256"
+
+  publish:
+    needs: [package, consumer]
+    if: github.triggering_actor == 'glebvmx'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.package.outputs.artifact }}
+          merge-multiple: true
+          path: dist
+      - name: Publish once and compare the public download
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA256: ${{ needs.package.outputs.sha256 }}
+        run: python3 ci/release.py publish
