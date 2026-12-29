@@ -1,12 +1,20 @@
 #!/usr/bin/env bash
 # Consume the pinned source archive as an external module. No registry writes.
 set -euo pipefail
-if [[ $# != 2 || ! -f $1 || ! $2 =~ ^[0-9a-f]{64}$ ]]; then
-    echo "Usage: bash $0 source.tar.gz SHA256" >&2
+# A third argument is an explicit, read-only audit of historic evidence.
+# gate verify only supplies two arguments and must never issue a new
+# consumer receipt for an audit.
+if [[ ( $# != 2 && $# != 3 ) || ! -f $1 || ! $2 =~ ^[0-9a-f]{64}$ ]]; then
+    echo "Usage: bash $0 source.tar.gz SHA256 [evidence-dir]" >&2
     exit 2
 fi
 
 repo=$(realpath "$(dirname "$0")/..")
+evidence=
+if [[ $# == 3 ]]; then
+    evidence=$(realpath -e -- "$3")
+    test -d "$evidence"
+fi
 bash "$repo/ci/setup_rattle.sh"
 rattle=$(realpath "$repo/vendor/rattle")
 test -f "$rattle/MODULE.bazel"
@@ -33,7 +41,14 @@ grep -Fxq "    version = \"$version\"," "$repo/MODULE.bazel"
 pins="$work/$prefix/delivery/proofs.sha256"
 if [[ $version == 0.1.6 ]]; then
     test "$2" = 5ca3b500e570c30591fcb7cc2a1ed37093e79dd6d2bd3d1212ca865d0c08dd8b
+    if [[ -z $evidence ]]; then
+        echo "Published 0.1.6 requires a retained evidence audit. No new consumer run." >&2
+        exit 1
+    fi
     pins="$repo/ci/stand/proofs.sha256"
+elif [[ -n $evidence || ${REQUIRE_RETAINED:-1} != 0 ]]; then
+    echo "No retained consumer evidence for this version. Refusing to build." >&2
+    exit 1
 fi
 tar -xzf source.tar.gz
 test ! -e "$prefix/docs/kernel_lz4_decompress.c"
@@ -42,6 +57,21 @@ for path in benchmark/lz4.{c,h} benchmark/lz4_reference.{c,h} docs/lz4_Block_for
     test ! -e "$prefix/$path"
 done
 bash "$prefix/ci/check_inputs.sh"
+go run "$repo/ci/stand/pins/main.go" "$pins"
+if [[ -n $evidence ]]; then
+    (
+        cd "$evidence"
+        sha256sum --strict --check <<'HISTORY'
+0dc06b9f4cdbe573ea513ba8c0ff46b304ba4df6f2a4b8e87af28c4ca8653c2a  consumer2.commands
+e45303126af08ffb962b43182bec12cf55c53ebafda8f1557bc37543323d9faf  consumer2.log
+HISTORY
+    )
+    cd "$repo"
+    echo 'd0e1d125e9986aa4b347866af946c80fca4c210a6189af3d2630344c9b3a6c23  ci/stand/proofs.sha256' | sha256sum --strict -c
+    sha256sum --strict -c "$pins"
+    echo 'Historical consumer evidence validated. No fresh consumer run or release receipt.'
+    exit 0
+fi
 
 module=registry/modules/rattle_lz4_block
 mkdir -p "$module/$version" probe

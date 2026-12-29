@@ -51,8 +51,9 @@ differential test against liblz4.
 For offline work, set BAZEL_CACHE to a populated repository cache and
 BAZEL_ROOT to a private output root. Put the pinned Bazel executable at
 `/usr/bin/bazel`. Set LZ4_REFERENCE_DIR to a directory with the two upstream
-C inputs pinned by [build.sh](../../benchmark/build.sh). For retained results
-set REQUIRE_RETAINED=1. Bazel then fails on stale targets or test results.
+C inputs pinned by [build.sh](../../benchmark/build.sh). On the stand the frozen source checks always require retained Bazel
+results. To require the same for a direct local check set REQUIRE_RETAINED=1.
+Missing or stale targets or test results stop the check.
 Do not regenerate a missing release or compiler. For a future change to the
 build inputs, review the new inputs and pins together.
 
@@ -60,20 +61,28 @@ build inputs, review the new inputs and pins together.
 
 Use the stored source artifact from the release run. Put it outside the
 checkout. Verify the downloaded tarball against the package job's SHA-256
-and use that job's run ID, including on retry. For an offline check of the
-published [0.1.6 archive](https://github.com/glebvmx/rattle-rnd/releases/tag/v0.1.6)
-run the following from the current checkout.
+and use that job's run ID. For a newly reserved version, after the initial
+source checks, the operator can authorize its first consumer test with
+`REQUIRE_RETAINED=0 /opt/stand-verifier/gate verify "$ARCHIVE"` using
+EXPECTED_SHA, SHA256 and GITHUB_RUN_ID from the approved run.
+The consumer uses a temporary file registry, an isolated Bazel output base
+and the new version's included proof manifest. Preserve the receipt, then
+reuse the matching status on retry. Do not repeat the test for delivery.
+
+For the [published 0.1.6 archive](https://github.com/glebvmx/rattle-rnd/releases/tag/v0.1.6)
+only the read-only audit is available. After verifying the checkout with
+the external verifier above, set EVIDENCE to the directory with the original
+consumer2.commands and consumer2.log. Run from the reviewed checkout.
 
 ```sh
 export SHA256=5ca3b500e570c30591fcb7cc2a1ed37093e79dd6d2bd3d1212ca865d0c08dd8b
-export GITHUB_RUN_ID=52547786603
-/opt/stand-verifier/gate verify ../rattle_lz4_block-0.1.6.tar.gz
+bash ci/check_archive.sh ../rattle_lz4_block-0.1.6.tar.gz "$SHA256" "${EVIDENCE:?}"
 ```
 
-The external consumer uses a temporary file registry before the Central
-Registry and the archive's module lock. The exact 0.1.6 tarball uses the
-separate control A proof pins. Other versions require their own included
-proof manifest. Never repackage a published version.
+The audit checks the pinned archive, original inputs, command and log
+digests and retained source proof files for control A. The original
+external output base was temporary. The audit cannot issue a consumer
+receipt or authorize a new release. Without evidence it fails closed.
 
 ## Recording a result
 
@@ -94,6 +103,11 @@ result times out, and a failure, different author or different digest blocks
 the job. A successful status is the maintainer's attestation of the logs.
 This process relies on the operator and the maintainer's GitHub account.
 No automated network connection to the stand is required.
+
+The main branch requires a pull request, resolution of review threads,
+both Actions jobs, rattle/stand and Independent review. The maintainer
+records the independent review for the exact head only after approval.
+This status is a maintainer attestation, distinct from a GitHub user review.
 
 The final job checks the source job's result even when it failed. It runs the
 reader from a reviewed commit and reads only the proof manifest as data from

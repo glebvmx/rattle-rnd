@@ -6,7 +6,9 @@ bash ci/check_inputs.sh
 
 # The 0.1.6 source archive keeps its original manifest. Control A has
 # a separate, mandatory pin set for this exact version of the inputs.
+go run ci/stand/pins/main.go ci/stand/proofs.sha256
 sha256sum --strict --check <<'PINS'
+d0e1d125e9986aa4b347866af946c80fca4c210a6189af3d2630344c9b3a6c23  ci/stand/proofs.sha256
 e17e0c1c8e36b0ec41b573c96fa901df99682327aaf399430cb1c94941959821  delivery/inputs.sha256
 8673afc3d041107b8fe8c7b873055ec860a3e1d58257591f9fcf01ad9e0b8f02  delivery/proofs.sha256
 PINS
@@ -18,7 +20,8 @@ if [[ -n ${BAZEL_CACHE:-} ]]; then
     bazel=(/usr/bin/bazel --batch --ignore_all_rc_files --host_jvm_args=-XX:ActiveProcessorCount=5 --output_user_root="${BAZEL_ROOT:?}")
     opts+=(--repository_cache="$BAZEL_CACHE" --repository_disable_download --jobs=5 --color=no --curses=no --show_progress_rate_limit=60)
 fi
-if [[ ${REQUIRE_RETAINED:-0} == 1 ]]; then
+# The stand may only reuse the accepted results for this frozen version.
+if [[ -n ${EXPECTED_SHA:-} || ${REQUIRE_RETAINED:-0} == 1 ]]; then
     opts+=(--check_up_to_date --check_tests_up_to_date)
 fi
 "${bazel[@]}" test "${opts[@]}" //ci:proofs //migration:proofs //decompress:decompress //reuse:reuse //ci:decode_test
@@ -26,6 +29,7 @@ cmp vendor/rattle/build/rattle bazel-bin/external/rattle+/rattle
 sha256sum --strict --check ci/stand/proofs.sha256
 for exe in ci/decode_test_harness decompress/decompress reuse/reuse; do
     cmp "bazel-bin/$exe" "bazel-bin/$exe.verdict"
+    # Upstream emits the list only for a target with declared axioms.
     test ! -s "bazel-bin/$exe.verdict.axioms"
 done
 export DECOMPRESS="$PWD/bazel-bin/decompress/decompress" REUSE="$PWD/bazel-bin/reuse/reuse"
