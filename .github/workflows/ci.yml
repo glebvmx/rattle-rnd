@@ -63,6 +63,9 @@ jobs:
         run: |
           go test -count=1 -v ci/stand/*.go
           go test -count=1 -v ci/stand/tree/*.go
+          go test -count=1 -v ci/stand/pins/*.go
+          go run ci/stand/pins/main.go ci/stand/proofs.sha256
+          go run ci/stand/pins/main.go delivery/proofs.sha256
 
   proofs:
     name: The implementation and its proofs
