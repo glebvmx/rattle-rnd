@@ -21,6 +21,7 @@ func TestLatest(t *testing.T) {
 		want, fail bool
 	}{
 		{"success", func(*status) {}, true, false},
+		{"mixed-case rejection", func(s *status) { s.Context, s.State = "Rattle/Stand", "failure" }, false, true},
 		{"failure", func(s *status) { s.State = "failure" }, false, true},
 		{"pending", func(s *status) { s.State = "pending" }, false, false},
 		{"error", func(s *status) { s.State = "error" }, false, true},

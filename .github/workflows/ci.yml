@@ -85,13 +85,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: glebvmx/rattle-rnd
-          ref: 85f89b33c54362499a1de2a671e6bebb1e88a09b
+          ref: 82ae807a9784aef17a5c7af16b46bf27846d8920
           persist-credentials: false
       - name: Read the candidate manifest without checking out candidate code
         env:
           EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
-          test "$(git rev-parse HEAD)" = 85f89b33c54362499a1de2a671e6bebb1e88a09b
+          test "$(git rev-parse HEAD)" = 82ae807a9784aef17a5c7af16b46bf27846d8920
           [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]]
           git fetch --no-tags --depth=1 origin "$EXPECTED_SHA"
           test "$(git rev-parse FETCH_HEAD)" = "$EXPECTED_SHA"
