@@ -170,7 +170,7 @@ fn copy(window: &mut [u8], end: usize, run: usize, distance: usize) -> usize
     ensures end { result ≡ end + run }
     ensures written { take result window.new ≡ twin.copy_back run distance (take end window.old) }
 {
-    if distance < 128 {
+    if distance < 64 {
         return expand(window, end, run, distance);
     }
     let limit = end + run;
@@ -186,7 +186,7 @@ fn copy(window: &mut [u8], end: usize, run: usize, distance: usize) -> usize
 /// Double the displacement only when two full periods are in the prefix.
 /// Each displacement is a multiple of the original distance, even when a
 /// lane crosses a period boundary. The tail may use the usual 64-byte slack.
-#[inline(never)]
+#[inline(always)]
 fn widen(window: &mut [u8], end: usize, run: usize, distance: usize) -> usize
     requires room { end + run + 64 ≤ length window.old }
     requires distance { 1 ≤ distance × distance ≤ end }
