@@ -60,7 +60,9 @@ jobs:
           diff -ru "$data/holdout" "$RUNNER_TEMP/control"
 
       - name: Test stand status validation
-        run: go test -count=1 -v ci/stand/*.go
+        run: |
+          go test -count=1 -v ci/stand/*.go
+          go test -count=1 -v ci/stand/tree/*.go
 
   proofs:
     name: The implementation and its proofs
