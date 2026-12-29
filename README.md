@@ -104,12 +104,9 @@ Set up the [pinned Rattle toolchain](docs/DEVELOPMENT.md#building), GCC, curl, G
 
 ```sh
 bash ci/check.sh
-bazelisk build --lockfile_mode=error //ci:proofs //migration:proofs
-sha256sum --strict --check delivery/proofs.sha256
-bazelisk test --lockfile_mode=error --test_output=errors //ci:decode_test
 ```
 
-The script checks the source list and hashes directly on disk, then builds both test programs. It also works in an unpacked release without Git metadata. It downloads and verifies two pinned liblz4 source files in temporary storage for differential tests. Only the migration check needs the historical source archive. Neither dependency is needed to decode a block. Bazel also checks the [proofs](docs/VERIFICATION.md#checking-a-release) and runs the native decoder tests.
+The script checks the source list and hashes directly on disk, then builds both test programs. For the published 0.1.6 tarball, use the [external consumer check](ci/stand/README.md) from this checkout. It downloads and verifies two pinned liblz4 source files in temporary storage for differential tests. Only the migration check needs the historical source archive. Neither dependency is needed to decode a block. Bazel also checks the [proofs](docs/VERIFICATION.md#checking-a-release) and runs the native decoder tests.
 
 ## Credits
 
