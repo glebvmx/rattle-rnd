@@ -99,7 +99,7 @@ The pre-existing C control was built with GCC 14.2.0 (Debian 14.2.0-19),
 ## Running another experiment
 
 Use two disposable trees, `baseline` at v0.1.3 and `candidate` at the
-revision under test, with [the pinned Rattle compiler](../../docs/DEVELOPMENT.md#the-compiler-from-a-deb)
+revision under test, with [the pinned Rattle compiler](../../docs/DEVELOPMENT.md#connect-an-existing-rattle-checkout)
 available through `vendor/rattle` in both. The scripts create new Bazel
 targets from [one template](driver.rt) without editing the library.
 

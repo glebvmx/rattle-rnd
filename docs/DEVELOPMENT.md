@@ -8,28 +8,25 @@ Bazel builds the library, its proofs and the two test drivers. It needs x86-64
 Linux, a CPU with AVX2, the Rattle sources at `vendor/rattle` and a Rattle
 compiler. `.bazelversion` pins Bazel 9.3.1, which bazelisk reads.
 
-### The compiler from a .deb
+### Connect an existing Rattle checkout
 
-Follow the [download and verification instructions](../README.md#rattle-compiler)
-for the separate [compiler release](https://github.com/glebvmx/rattle-rnd/releases/tag/compiler-0.1.0-git3237c1496).
-The package installs the static compiler in `/usr/bin/rattle` and its license
-and notices under `/usr/share/doc/rattle`.
+Use the [Rattle fork](https://github.com/glebvmx/rattle) for the compiler,
+Bazel rules, standard library and logic. The LZ4 release contains source
+and proofs. Keep the toolchain outside this checkout.
 
-From a fresh checkout or an unpacked library release, place the matching
-Rattle sources alongside the project. The relative link starts in `vendor/`.
+For a prepared sibling checkout at `../rattle`, run these commands in
+a fresh checkout of the decoder or an unpacked source release.
 
 ```sh
-git clone https://github.com/anthropics/rattle.git ../rattle
-git -C ../rattle checkout 3237c1496bb7566637d2bacf51c67d8c984d4e56
+test -f ../rattle/rattle/MODULE.bazel
+test -x ../rattle/rattle/build/rattle
 mkdir -p vendor
 ln -s ../../rattle/rattle vendor/rattle
-packaging/use-system-rattle.sh
-bazelisk build --lockfile_mode=error //decompress:decompress //reuse:reuse
 ```
 
-`vendor/rattle` is the `rattle` folder of that checkout: the Bazel module with
-the build rules, the standard library and the logic. The folder `vendor` is
-not in this repository, so a fresh clone needs the `mkdir`.
+The [verification procedure](VERIFICATION.md#checking-a-release) checks
+the proof artifacts against the recorded toolchain. An exact digest
+comparison requires the compiler used to produce that release.
 
 ### Releasing a source module
 
@@ -64,29 +61,6 @@ a pre-existing draft and a source archive imported by Git object ID. The
 [release script](../ci/release.py) checks its original SHA-256 and the
 historical PR's CI result as well as the current main CI. It cannot recreate
 the 0.1.5 package if the import is missing.
-
-### Publishing a compiler package
-
-Keep compiler releases under `compiler-*` tags, separate from library tags
-such as `v0.1.4`. Use the existing package for a pinned compiler. For a new
-compiler version, record the full upstream revision, package SHA-256 and
-executable SHA-256. Keep existing assets available and leave the latest
-release designation with the library. Update the CI pins and setup guide
-together when changing the toolchain.
-
-### The compiler from its bootstrap
-
-The Rattle compiler is built by its own bootstrap, which takes four to six
-hours on 12 cores with 32 GiB of memory. From a checkout of
-`anthropics/rattle`:
-
-```sh
-(cd antt && rustup target add x86_64-unknown-linux-musl)
-(cd rattle && ./bootstrap.sh)
-```
-
-The bootstrap leaves the compiler in `rattle/build/rattle`, where the rules
-look for it by default.
 
 ### While working
 

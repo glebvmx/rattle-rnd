@@ -61,6 +61,23 @@ class Checks(unittest.TestCase):
             with self.assertRaises(ValueError):
                 r.verify(data, PREFIX, '2'*40)
 
+    def test_no_toolchain_in_source_archive(self):
+        for name in ('vendor/rattle/BUILD.bazel', 'packaging/debian/build-deb.sh',
+                     'dist/rattle.DEB', 'delivery/decoder.tar.xz'):
+            index = b'100644 blob oid\t' + name.encode() + b'\0'
+            with self.subTest(name=name), patch.object(r, 'git', return_value=index):
+                with self.assertRaisesRegex(ValueError, 'Unexpected distribution file'):
+                    r.verify(sample([name]), PREFIX, HEAD)
+
+    def test_reject_package_before_reserving_a_version(self):
+        with patch.dict(os.environ, GITHUB_RUN_ATTEMPT='1'), \
+                patch.object(r, 'api', side_effect=[[], {'artifacts': []}]) as api, \
+                patch.object(r.subprocess, 'check_output', return_value=b'{"versions":[]}'), \
+                patch.object(r, 'git', side_effect=[b'', b'package.deb\0']):
+            with self.assertRaisesRegex(ValueError, 'Unexpected distribution file'):
+                r.package('0.1.6', PREFIX, HEAD)
+            self.assertEqual(api.call_count, 2)
+
     def test_frozen_release_never_repackages(self):
         with patch.object(r, 'api', side_effect=[[dict(draft=True, id=r.DRAFT, tag_name='v0.1.5',
                      target_commitish=r.SOURCE)], dict(sha=r.BLOB, encoding='base64', content='YQ==')]), \

@@ -241,7 +241,7 @@ The [protocol and commands](../benchmark/strict_perf/README.md), [raw rounds](me
 
 ## 14. Reproducing the proofs
 
-Use [the build instructions](DEVELOPMENT.md#building) on x86-64 Linux. Rattle is pinned to [3237c1496](https://github.com/anthropics/rattle/tree/3237c1496bb7566637d2bacf51c67d8c984d4e56). With Bazelisk, GCC and Python installed, run these commands from the project root.
+Use [the build instructions](DEVELOPMENT.md#building) on x86-64 Linux. Rattle is pinned to [3237c1496](https://github.com/glebvmx/rattle/tree/3237c1496bb7566637d2bacf51c67d8c984d4e56). With Bazelisk, GCC and Python installed, run these commands from the project root.
 
 ```sh
 bash ci/check.sh
