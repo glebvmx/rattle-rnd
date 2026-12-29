@@ -12,6 +12,7 @@ on:
 permissions:
   contents: read
   actions: read
+  statuses: read
 
 concurrency:
   group: lz4-release
@@ -19,6 +20,9 @@ concurrency:
 
 env:
   VERSION: ${{ inputs.version }}
+  EXPECTED_SHA: ${{ github.sha }}
+  GOTOOLCHAIN: local
+  GOPROXY: "off"
 
 jobs:
   package:
@@ -31,6 +35,7 @@ jobs:
     permissions:
       actions: read
       contents: write
+      statuses: read
     outputs:
       release: ${{ steps.source.outputs.release_id }}
       sha256: ${{ steps.source.outputs.sha256 }}
@@ -44,7 +49,9 @@ jobs:
         id: source
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 ci/release.py package
+        run: |
+          go run ci/stand/gate.go require
+          python3 ci/release.py package
       - name: Retain the exact archive before consumer tests
         id: store
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -67,11 +74,11 @@ jobs:
           artifact-ids: ${{ needs.package.outputs.artifact }}
           merge-multiple: true
           path: dist
-      - run: bash ci/setup_rattle.sh
-      - name: Check the external Bazel consumer with proofs
+      - name: Require stand verification of the exact consumer archive
         env:
+          GH_TOKEN: ${{ github.token }}
           SHA256: ${{ needs.package.outputs.sha256 }}
-        run: bash ci/check_archive.sh "dist/rattle_lz4_block-$VERSION.tar.gz" "$SHA256"
+        run: go run ci/stand/gate.go wait "dist/rattle_lz4_block-$VERSION.tar.gz"
 
   publish:
     needs: [package, consumer]
@@ -81,6 +88,7 @@ jobs:
     permissions:
       actions: read
       contents: write
+      statuses: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -96,4 +104,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_ID: ${{ needs.package.outputs.release }}
           SHA256: ${{ needs.package.outputs.sha256 }}
-        run: python3 ci/release.py publish
+        run: |
+          go run ci/stand/gate.go require
+          go run ci/stand/gate.go require "dist/rattle_lz4_block-$VERSION.tar.gz"
+          python3 ci/release.py publish

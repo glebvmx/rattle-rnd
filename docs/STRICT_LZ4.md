@@ -245,20 +245,17 @@ Use [the build instructions](DEVELOPMENT.md#building) on x86-64 Linux. Rattle is
 
 ```sh
 bash ci/check.sh
-bazelisk build --lockfile_mode=error //ci:proofs //migration:proofs
-sha256sum --strict --check delivery/proofs.sha256
-bazelisk test --lockfile_mode=error --test_output=errors //ci:decode_test
 bazelisk aquery --lockfile_mode=error 'deps(//ci:proofs)' > /tmp/lz4-actions.txt
 grep -E '(Strict|Trace)\.antt=specs/|Lz4\.antt=proofs/' /tmp/lz4-actions.txt
 python3 benchmark/strict_perf/analyze.py docs/measurements/strict.csv
 ```
 
-The [proof target](../ci/check.bzl) requests the contracts, theorem and transitive checks from the library's proof provider. [specs/Lib.antt](../specs/Lib.antt) includes both new modules. The action graph shows their actual inputs. The [workflow](../.github/workflows/ci.yml) checks the source manifest and builds both drivers directly from the checkout. Historical programs play no role in these checks.
+The [proof target](../ci/check.bzl) requests the contracts, theorem and transitive checks from the library's proof provider. [specs/Lib.antt](../specs/Lib.antt) includes both new modules. The action graph shows their actual inputs. The [workflow](../.github/workflows/ci.yml) checks the source manifest and requires the [stand result](../ci/stand/README.md) for both drivers at the exact commit. Historical programs play no role in these checks.
 
 For a pinned release, pass the archive and its separately recorded SHA-256 to [check_archive.sh](../ci/check_archive.sh). This creates a disposable registry and a new consumer project, resolves the module from the archive, uses the consumer's own Rattle override, runs the tests as an external dependency and checks the three proof digests. No registry upload is involved.
 
 ```sh
-bash ci/check_archive.sh rattle_lz4_block-0.1.5.tar.gz "$EXPECTED_SHA256"
+bash ci/check_archive.sh rattle_lz4_block-0.1.6.tar.gz "$EXPECTED_SHA256"
 ```
 
 ### Traceability

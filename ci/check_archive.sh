@@ -6,7 +6,9 @@ if [[ $# != 2 || ! -f $1 || ! $2 =~ ^[0-9a-f]{64}$ ]]; then
     exit 2
 fi
 
-rattle=$(realpath "$(dirname "$0")/../vendor/rattle")
+repo=$(realpath "$(dirname "$0")/..")
+bash "$repo/ci/setup_rattle.sh"
+rattle=$(realpath "$repo/vendor/rattle")
 test -f "$rattle/MODULE.bazel"
 work=$(mktemp -d)
 cleanup() {
@@ -23,6 +25,16 @@ printf '%s  source.tar.gz\n' "$2" | sha256sum --strict --check -
 prefix=$(tar -tzf source.tar.gz | sed -n '1s|/$||p')
 [[ $prefix =~ ^rattle_lz4_block-([0-9]+\.[0-9]+\.[0-9]+)$ ]]
 version=${BASH_REMATCH[1]}
+# Only consume the version under review. Authenticate the immutable release
+# before extracting any files or invoking code from the archive.
+grep -Fxq "    version = \"$version\"," "$repo/MODULE.bazel"
+# The immutable 0.1.6 tarball predates the fork's compiler. Its original
+# proof manifest stays in the archive. Require the separately reviewed A pins.
+pins="$work/$prefix/delivery/proofs.sha256"
+if [[ $version == 0.1.6 ]]; then
+    test "$2" = 5ca3b500e570c30591fcb7cc2a1ed37093e79dd6d2bd3d1212ca865d0c08dd8b
+    pins="$repo/ci/stand/proofs.sha256"
+fi
 tar -xzf source.tar.gz
 test ! -e "$prefix/docs/kernel_lz4_decompress.c"
 for path in benchmark/lz4.{c,h} benchmark/lz4_reference.{c,h} docs/lz4_Block_format.md \
@@ -41,12 +53,12 @@ cat >"$module/$version/source.json" <<JSON
 {"url":"file://$work/source.tar.gz","integrity":"sha256-$integrity","strip_prefix":"$prefix"}
 JSON
 
-cp "$prefix/.bazelversion" probe/
+cp "$prefix/.bazelversion" "$prefix/MODULE.bazel.lock" probe/
 cp -R "$prefix/ci/src" "$prefix/ci/proofs" probe/
 cd probe
 cat >.bazelrc <<RC
-common --registry=https://bcr.bazel.build
 common --registry=file://$work/registry
+common --registry=https://bcr.bazel.build
 RC
 cat >MODULE.bazel <<BZL
 module(name = "lz4_consumer")
@@ -69,6 +81,13 @@ rattle_test(
     o3 = True,
 )
 BZL
-bazelisk --batch --output_base="$work/bazel" test --test_output=all //:consumer_test
-sed 's|  bazel-bin/|  bazel-bin/external/rattle_lz4_block+/|' \
-    "../$prefix/delivery/proofs.sha256" | sha256sum --strict --check -
+bazel=(bazelisk)
+opts=(--lockfile_mode=error --distdir="$work")
+if [[ -n ${BAZEL_CACHE:-} ]]; then
+    echo "7f775b54bbec487efaf0f49ccda1d2ed02cd34f582edfdd6aeeec76e39ef585c  /usr/bin/bazel" | sha256sum --strict -c
+    bazel=(/usr/bin/bazel --host_jvm_args=-XX:ActiveProcessorCount=5)
+    opts+=(--repository_cache="$BAZEL_CACHE" --repository_disable_download --jobs=5)
+fi
+"${bazel[@]}" --batch --output_base="$work/bazel" test "${opts[@]}" --test_output=all //:consumer_test
+cmp "$rattle/build/rattle" bazel-bin/external/rattle+/rattle
+sed 's|  bazel-bin/|  bazel-bin/external/rattle_lz4_block+/|' "$pins" | sha256sum --strict --check -

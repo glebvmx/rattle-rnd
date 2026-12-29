@@ -10,8 +10,8 @@ permissions:
   contents: read
 
 jobs:
-  proofs:
-    name: The implementation and its proofs
+  sources:
+    name: Source and release checks
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -59,19 +59,46 @@ jobs:
           diff -ru "$data/report" "$RUNNER_TEMP/study"
           diff -ru "$data/holdout" "$RUNNER_TEMP/control"
 
-      - name: Restore the pinned compiler
-        run: bash ci/setup_rattle.sh
-
-      - name: Verify source hashes and test the current drivers against liblz4
-        run: bash ci/check.sh
-
-      - name: Check the library proofs and compare proof digests
+      - name: Test stand status validation
         run: |
-          bazelisk build --lockfile_mode=error //ci:proofs
-          sha256sum --strict --check delivery/proofs.sha256
+          go test -count=1 -v ci/stand/*.go
+          go test -count=1 -v ci/stand/tree/*.go
 
-      - name: Prove both decoder policies agree with v0.1.4
-        run: bazelisk build --lockfile_mode=error //migration:proofs
-
-      - name: Test the current decoder with Bazel
-        run: bazelisk test --lockfile_mode=error --test_output=errors //ci:decode_test
+  proofs:
+    name: The implementation and its proofs
+    needs: sources
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      statuses: read
+    steps:
+      - name: Require all source checks
+        env:
+          SOURCES: ${{ needs.sources.result }}
+        run: test "$SOURCES" = success
+      # Execute only the reviewed reader. The candidate supplies data.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: glebvmx/rattle-rnd
+          ref: 85f89b33c54362499a1de2a671e6bebb1e88a09b
+          persist-credentials: false
+      - name: Read the candidate manifest without checking out candidate code
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = 85f89b33c54362499a1de2a671e6bebb1e88a09b
+          [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]]
+          git fetch --no-tags --depth=1 origin "$EXPECTED_SHA"
+          test "$(git rev-parse FETCH_HEAD)" = "$EXPECTED_SHA"
+          test "$(git cat-file -t "$EXPECTED_SHA:ci/stand/proofs.sha256")" = blob
+          git show "$EXPECTED_SHA:ci/stand/proofs.sha256" > ci/stand/proofs.sha256
+      - name: Require stand verification of this exact commit
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          GH_TOKEN: ${{ github.token }}
+          GOTOOLCHAIN: local
+          GOPROXY: "off"
+          GOWORK: "off"
+        run: go run ci/stand/gate.go wait

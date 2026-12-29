@@ -15,24 +15,19 @@ Bazel rules, standard library and logic. The LZ4 release contains source
 and proofs. Keep the toolchain outside this checkout.
 
 For 0.1.6 use the [pinned fork revision](https://github.com/glebvmx/rattle/tree/3237c1496bb7566637d2bacf51c67d8c984d4e56)
-and the matching compiler from the original verification. From a fresh
-decoder checkout or unpacked source release, check the prepared sibling
-tree at `../rattle` before linking it.
+and its retained [control A executable](https://github.com/glebvmx/rattle/blob/4e41c1ff1ba3466d120965af52b424b628b86183/ci/stand/compiler.sha256).
+Bazel expects the Rattle module in the `rattle` subdirectory of that checkout.
+Connect an already prepared sibling tree from the decoder checkout.
 
 ```sh
-set -e
-test "$(git -C ../rattle rev-parse HEAD)" = 3237c1496bb7566637d2bacf51c67d8c984d4e56
-test -f ../rattle/rattle/MODULE.bazel
-test -x ../rattle/rattle/build/rattle
-echo 'f33002fbf311d44a0c1d4df229dbcbed5bdb06e401a992fb12f615fdc35747e0  ../rattle/rattle/build/rattle' |
-  sha256sum --check --strict
 mkdir -p vendor
 ln -s ../../rattle/rattle vendor/rattle
+bash ci/setup_rattle.sh
 ```
 
-The [verification procedure](VERIFICATION.md#checking-a-release) checks
-the proof artifacts against the recorded toolchain. An exact digest
-comparison requires the compiler used to produce that release.
+Setup verifies the source revision and compiler digest. The operator runs the
+[stand checks](../ci/stand/README.md) on a clean, reviewed commit. GitHub
+Actions waits for that commit's result before completing CI.
 
 ### Releasing a source module
 
@@ -46,8 +41,10 @@ A push or a pull request cannot trigger publication.
    version it reserves a draft with the commit and run URL. It checks every
    archived file against Git, records the digest on the draft and stores the
    archive as a single Actions artifact.
-2. The consumer job uses the stored bytes in a new Bazel project with proofs
-   enabled. It checks the decoder tests and three proof digests.
+2. The operator tests that exact source artifact in a new Bazel project
+   on the stand, including the decoder tests and all three proof hashes.
+   The consumer job verifies the artifact digest and waits for the
+   matching commit, digest and run ID. Publication checks both statuses again.
 3. The publisher rechecks the original revision and CI,
    compares the tested digest, verifies the draft asset, publishes the release
    and compares the public download byte for byte. Only the package and publish
