@@ -170,10 +170,7 @@ fn copy(window: &mut [u8], end: usize, run: usize, distance: usize) -> usize
     ensures end { result ≡ end + run }
     ensures written { take result window.new ≡ twin.copy_back run distance (take end window.old) }
 {
-    if run >= 256 && distance < 512 && distance > 1 {
-        return widen(window, end, run, distance);
-    }
-    if distance < 32 {
+    if distance < 512 {
         return expand(window, end, run, distance);
     }
     let limit = end + run;
@@ -229,6 +226,9 @@ fn expand(window: &mut [u8], end: usize, run: usize, distance: usize) -> usize
         let value = window[end - 1];
         window[end..limit].fill(value);
         return limit;
+    }
+    if run >= 256 {
+        return widen(window, end, run, distance);
     }
     let mut pos = end;
     let mut back = distance;
