@@ -76,7 +76,7 @@ func (r request) check(list func(int) ([]status, error)) (bool, error) {
 			return false, err
 		}
 		for _, s := range rows {
-			if s.Context != r.context {
+			if !strings.EqualFold(s.Context, r.context) {
 				continue
 			}
 			if s.Creator.ID != 40228716 || s.Creator.Type != "User" || s.Creator.Login != "glebvmx" {
