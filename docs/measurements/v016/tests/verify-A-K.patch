@@ -1,0 +1,26 @@
+--- a/benchmark/verify016/verify_test.go
++++ b/benchmark/verify016/verify_test.go
+@@ -237,23 +236,0 @@
+-	// Bracket the first two bulk iterations for every widened period.
+-	// Use the displacement schedule for case selection only. The oracle
+-	// still copies one byte at a time, independent of the decoder lanes.
+-	for d := 2; d < 128; d++ {
+-		history := make([]byte, d)
+-		r.Read(history)
+-		pos := 0
+-		for back := d; back < 512; {
+-			pos += min(back, 32)
+-			if d+pos >= 2*back {
+-				back *= 2
+-			}
+-		}
+-		for _, n := range []int{pos - 1, pos, pos + 1, pos + 63, pos + 64, pos + 65} {
+-			add(append(match(nil, history, d, n), "\x50tail!"...), true)
+-		}
+-		// Corrupt the next offset after a long match and then decode again.
+-		b := match(nil, history, d, pos+65)
+-		good := append(bytes.Clone(b), "\x50tail!"...)
+-		add(good, true)
+-		add(append(b, "\x03\x00\x00\x50tail!"...), false)
+-		add(good, true)
+-	}

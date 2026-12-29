@@ -1,5 +1,9 @@
 # Where the time went
 
+## Comparing 0.1.6 with 0.1.5
+
+The [English report](performance.md) and [Russian report](performance.ru.md) cover the copy loop, hardware counters, paired comparisons and independent blocks. The [Go analyzer](../benchmark/study016/) reproduces the tables and figures from the archived observations.
+
 ## Comparing 0.1.5 with 0.1.4
 
 The [0.1.5 implementation](https://github.com/glebvmx/rattle-rnd/commit/093a33a9a5daf8e2ab8b8c79ced82ffd7348af63) ran on independent raw blocks against the pinned 0.1.4 timing programs.

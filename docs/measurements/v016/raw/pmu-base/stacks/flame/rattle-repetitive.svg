@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="312" viewBox="0 0 1200 312" role="img" aria-labelledby="title detail">
+  <title id="title">rattle · repetitive</title>
+  <desc id="detail">910 recorded samples. Frame width is proportional to sample count. Callers are below their callees.</desc>
+  <style>
+    .heading { font: 600 23px sans-serif; fill: #16202b; }
+    .units { font: 13px sans-serif; fill: #374151; }
+    .label { font: 11px monospace; fill: #18212d; pointer-events: none; }
+  </style>
+  <rect width="100%" height="100%" fill="#faf9f6"/>
+  <text x="16" y="32" class="heading">rattle · repetitive</text>
+  <text x="16" y="54" class="units">910 samples · width by sample count · callers below callees</text>
+  <g><title>All samples · 910 samples (100.00%)</title>
+    <rect x="16.000000" y="277" width="1168.000000" height="18" fill="#bcd1e2"/>
+    <text x="20.000000" y="290" class="label">All samples</text>
+  </g>
+  <g><title>_fstat · 1 samples (0.11%)</title>
+    <rect x="16.000000" y="258" width="1.283516" height="18" fill="hsl(35, 72%, 77%)"/>
+  </g>
+  <g><title>[unknown] · 1 samples (0.11%)</title>
+    <rect x="16.000000" y="239" width="1.283516" height="18" fill="#dbdee3"/>
+  </g>
+  <g><title>[unknown] · 1 samples (0.11%)</title>
+    <rect x="16.000000" y="220" width="1.283516" height="18" fill="#dbdee3"/>
+  </g>
+  <g><title>[unknown] · 1 samples (0.11%)</title>
+    <rect x="16.000000" y="201" width="1.283516" height="18" fill="#dbdee3"/>
+  </g>
+  <g><title>[unknown] · 1 samples (0.11%)</title>
+    <rect x="16.000000" y="182" width="1.283516" height="18" fill="#dbdee3"/>
+  </g>
+  <g><title>[unknown] · 1 samples (0.11%)</title>
+    <rect x="16.000000" y="163" width="1.283516" height="18" fill="#dbdee3"/>
+  </g>
+  <g><title>[unknown] · 1 samples (0.11%)</title>
+    <rect x="16.000000" y="144" width="1.283516" height="18" fill="#dbdee3"/>
+  </g>
+  <g><title>_start · 6 samples (0.66%)</title>
+    <rect x="17.283516" y="258" width="7.701099" height="18" fill="hsl(16, 72%, 77%)"/>
+  </g>
+  <g><title>[unknown] · 6 samples (0.66%)</title>
+    <rect x="17.283516" y="239" width="7.701099" height="18" fill="#dbdee3"/>
+  </g>
+  <g><title>[unknown] · 5 samples (0.55%)</title>
+    <rect x="17.283516" y="220" width="6.417582" height="18" fill="#dbdee3"/>
+  </g>
+  <g><title>[unknown] · 5 samples (0.55%)</title>
+    <rect x="17.283516" y="201" width="6.417582" height="18" fill="#dbdee3"/>
+  </g>
+  <g><title>[unknown] · 5 samples (0.55%)</title>
+    <rect x="17.283516" y="182" width="6.417582" height="18" fill="#dbdee3"/>
+  </g>
+  <g><title>[unknown] · 5 samples (0.55%)</title>
+    <rect x="17.283516" y="163" width="6.417582" height="18" fill="#dbdee3"/>
+  </g>
+  <g><title>[unknown] · 2 samples (0.22%)</title>
+    <rect x="17.283516" y="144" width="2.567033" height="18" fill="#dbdee3"/>
+  </g>
+  <g><title>[unknown] · 2 samples (0.22%)</title>
+    <rect x="17.283516" y="125" width="2.567033" height="18" fill="#dbdee3"/>
+  </g>
+  <g><title>[unknown] · 2 samples (0.22%)</title>
+    <rect x="17.283516" y="106" width="2.567033" height="18" fill="#dbdee3"/>
+  </g>
+  <g><title>[unknown] · 2 samples (0.22%)</title>
+    <rect x="17.283516" y="87" width="2.567033" height="18" fill="#dbdee3"/>
+  </g>
+  <g><title>[unknown] · 2 samples (0.22%)</title>
+    <rect x="17.283516" y="68" width="2.567033" height="18" fill="#dbdee3"/>
+  </g>
+  <g><title>lz4::decode_into · 903 samples (99.23%)</title>
+    <rect x="24.984615" y="258" width="1159.015385" height="18" fill="hsl(27, 72%, 77%)"/>
+    <text x="28.984615" y="271" class="label">lz4::decode_into</text>
+  </g>
+</svg>

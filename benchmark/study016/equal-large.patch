@@ -1,0 +1,14 @@
+--- a/cmd/pair/main.go
++++ b/cmd/pair/main.go
+@@ -233,0 +234,5 @@
++			// At 16 MiB, give both processes the same number of passes.
++			if size == 16<<20 {
++				counts[index], warmups[index] = 16, 4
++				continue
++			}
+--- a/cmd/pair/report.go
++++ b/cmd/pair/report.go
+@@ -102,0 +103,3 @@
++	if input.size == 16<<20 {
++		regime, target = "warmed-equal-16", "N/A"
++	}

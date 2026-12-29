@@ -45,6 +45,14 @@ fits(r, w) and fits(s, v)
 
 The conclusion covers two returning calls. It allows different window lengths, different allocations and different tails. It says nothing about secure erasure, allocation failure, resource bounds or execution time.
 
+## Increasing the match distance
+
+The [`Period` invariant](../proofs/Invariants.antt) combines the existing `Tile` relation with four facts about a match starting at `start` with distance `d`. The cursor `pos` has reached `start`, `back ≤ pos`, `start + back ≤ pos + d`, and `back = m × d` for some natural `m`. The inequalities are on mathematical naturals in the proof. The implementation uses subtraction after a bounds check. Its source starts at or after `start − d` and has the same phase in the original dictionary.
+
+At entry `m = 1`. The [seed step](../proofs/Lz4.antt) snapshots 32 bytes and uses `stripe` to commit only `min(back, 32)`. A later lane can overwrite the rest. The test `pos − (start − d) ≥ 2 × back` permits doubling. In that branch `add-mul` supplies the new witness `m + m`. Otherwise the witness stays unchanged. Doubling occurs only below 512. If the seed loop exits with bytes left to write, the displacement is at least 512.
+
+The bulk step applies `stripe` twice in order, then advances by 64. A step begins strictly before the logical limit, so at most 63 additional bytes can be written. Each source lies in the initialized vector and both destinations fit the caller's checked 64-byte slack. The final `finish` projects the extended tile to exactly the match length. The six public contracts, the two model definitions and the migration theorem are unchanged. The theorem concerns logical bytes and bounds. Allocation behavior is checked separately in the [performance study](performance.md).
+
 ## Checking a release
 
 The [workflow](../.github/workflows/ci.yml) restores the pinned Rattle compiler and matching toolchain sources. [Input hashes](../delivery/inputs.sha256) cover crate sources, declarations, specs, proofs, the migration crate and the reference build script.
@@ -57,7 +65,9 @@ The proof is relative to the model and the Rattle and AnTT toolchain. Neither Py
 
 `bazelisk test --lockfile_mode=error --test_output=errors //ci:decode_test` runs [native Rattle tests](../ci/src/lib.rt) linked to the checkout's `//:lz4`. They compare decoded bytes with bytewise copies for all 256 second tokens at four positions, reject invalid offsets, reuse a window after failure and exercise the input and output limits. The test crate is separate from the library. Its assertions supplement the AnTT proof.
 
-With the [toolchain](DEVELOPMENT.md#building), GCC, curl and Python 3 installed, run `bash ci/check.sh` from the repository root. The [input check](../ci/check_inputs.sh) compares the files on disk with the manifest, including in an extracted release with no Git index. It rejects missing, changed and extra source files. The driver check uses Bazel to build `decompress` and `reuse` against the current library. It downloads the [pinned liblz4 sources](../benchmark/build.sh), checks their SHA-256 digests and compiles both local C drivers in temporary storage. The [model](../benchmark/check_model.py) and [decoder](../benchmark/check_binary.py) checks compare their results with liblz4.
+With the [toolchain](DEVELOPMENT.md#building), GCC, curl, Python 3 and Go 1.22 or newer installed, run `bash ci/check.sh` from the repository root. The [input check](../ci/check_inputs.sh) compares the files on disk with the manifest, including in an extracted release with no Git index. It rejects missing, changed and extra source files. The driver check uses Bazel to build `decompress` and `reuse` against the current library. It downloads the [pinned liblz4 sources](../benchmark/build.sh), checks their SHA-256 digests and compiles both local C drivers in temporary storage. The [model](../benchmark/check_model.py) and [decoder](../benchmark/check_binary.py) checks compare their results with liblz4.
+
+The [Go test](../benchmark/verify016/verify_test.go) checks deterministic mutations, truncated blocks and independent byte-at-a-time decoding under both policies. Generated conforming blocks also pass through `LZ4_decompress_safe`. The native overlap test reads a freshly generated period in a second, shorter match and tries windows with 63, 64 and 65 extra bytes. It verifies an untouched canary after the allowed slack and checks the buffer identity when enough room was supplied.
 
 [check_reuse.py](../benchmark/check_reuse.py) checks a bank of 5,811 blocks with 110,409 borrowed calls per policy, plus 85 CLI checks and 64 additional strict round trips on liblz4 output. It tests different initial lengths, fill bytes, reuse after failure, overlaps, extensions and the maximum offset. The paired cases cover every second token at four positions, invalid distances, fallback and both bounds. The Python decoder supplies all 5,811 answers. The maximum-offset example also checks against a known prefix and copy.
 

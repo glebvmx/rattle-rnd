@@ -44,7 +44,11 @@ copy 2       A B | A B A B . .
 copy 3       A B | A B A B A B
 ```
 
-A snapshot of six old bytes would read beyond the two-byte dictionary. For a match of at most 32 bytes that fits within its distance, `copy_short` can take one wide snapshot. For distances of at least 32, `copy` can issue two ordered lanes per iteration. The second load sees the first store. For smaller distances `expand` handles distance one with a fill. Otherwise it doubles the available displacement after each partial lane. Once the displacement reaches 32, each iteration can commit a full lane using that fixed displacement.
+A snapshot of six old bytes would read beyond the two-byte dictionary. For a match of at most 32 bytes that fits within its distance, `copy_short` can take one wide snapshot. For distances of at least 128, `copy` issues two ordered 32-byte lanes per iteration. Smaller distances go through `expand`, which handles distance one with a fill.
+
+On matches of at least 256 bytes, `widen` grows the usable displacement. Each step writes a 32-byte lane and commits at most one displacement. The distance doubles once the initialized periodic prefix contains two copies of the current period. At a displacement of 512 bytes or more the loop switches to two lanes per iteration. If the match ends during expansion, no bulk copy is needed. The [proof of the displacement change](VERIFICATION.md#increasing-the-match-distance) explains why the source stays in phase.
+
+On shorter matches, `expand` doubles the available displacement after each partial lane. Once the displacement reaches 32, each iteration can commit a full lane using that fixed displacement.
 
 For example, distance 3 starts by committing 3, 6, 12 and 24 bytes, provided the match lasts that long. The next displacement is 48. Reading 48 bytes back has the same phase as reading 3 bytes back. Each load snapshots 32 initialized bytes. Only the committed prefix contributes to the dictionary.
 

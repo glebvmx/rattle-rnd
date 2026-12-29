@@ -1,0 +1,9 @@
+_start;[unknown];[unknown] 1
+_start;[unknown];[unknown];[unknown];[unknown] 1
+_start;[unknown];[unknown];[unknown];[unknown];[unknown] 2
+_start;[unknown];[unknown];[unknown];[unknown];[unknown];[unknown];[unknown];[unknown];[unknown];[unknown] 1
+alloc::alloc::take;[unknown];[unknown];[unknown];[unknown] 1
+lz4::decode_into 65
+lz4::expand 522
+lz4::expand;[unknown] 1
+lz4::expand;[unknown];[unknown];[unknown];[unknown];[unknown];[unknown];[unknown];[unknown];[unknown];[unknown];[unknown] 1

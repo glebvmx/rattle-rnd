@@ -1,0 +1,7 @@
+=== RUN   TestModel
+--- PASS: TestModel (0.00s)
+=== RUN   TestDifferential
+    verify_test.go:240: seed=1601 fuzz=100000 total=100541 strict=39288 normal-only=88 rejected=61165 liblz4=20529
+--- PASS: TestDifferential (24.91s)
+PASS
+ok  	github.com/glebvmx/rattle-rnd/benchmark/verify016	24.913s

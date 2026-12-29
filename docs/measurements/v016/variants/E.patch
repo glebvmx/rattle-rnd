@@ -1,0 +1,254 @@
+diff --git a/proofs/Invariants.antt b/proofs/Invariants.antt
+index 0a8c1122188131775dfc7ae12ed822e6163f26f7..28a6806ad4045ec84ca32f8ff446fcd181189089 100644
+--- a/proofs/Invariants.antt
++++ b/proofs/Invariants.antt
+@@ -28,18 +28,26 @@ copy = record {
+       × s.args.end ≤ s.pos;
+ }
+
++-- The usable displacement is a multiple of the original period, and the
++-- corresponding source still starts in the periodic part of the dictionary.
++abbrev Period : List ℕ → ℕ → ℕ → List ℕ → ℕ → ℕ → Type 0
++Period raw start d now pos back =
++    Tile raw start d now pos × start ≤ pos × back ≤ pos
++    × start + back ≤ pos + d × ((m : ℕ) × (back ≡ m * d))
++
++abbrev pub widen : given.widen-given
++widen = record {
++  seed = λ s. Period s.args.window.old s.args.end s.args.distance s.window.old s.pos s.back;
++  bulk = λ s.
++      Period s.args.window.old s.args.end s.args.distance s.window.old s.pos s.back
++      × (s.pos < s.limit → 512 ≤ s.back);
++}
++
+ abbrev pub expand : given.expand-given
+ expand = record {
+-  seed = λ s.
+-      Tile s.args.window.old s.args.end s.args.distance s.window.old s.pos
+-      × s.args.end ≤ s.pos × s.back ≤ s.pos
+-      × s.args.end + s.back ≤ s.pos + s.args.distance
+-      × ((m : ℕ) × (s.back ≡ m * s.args.distance));
++  seed = λ s. Period s.args.window.old s.args.end s.args.distance s.window.old s.pos s.back;
+   bulk = λ s.
+-      Tile s.args.window.old s.args.end s.args.distance s.window.old s.pos
+-      × s.args.end ≤ s.pos × s.back ≤ s.pos
+-      × s.args.end + s.back ≤ s.pos + s.args.distance
+-      × ((m : ℕ) × (s.back ≡ m * s.args.distance))
++      Period s.args.window.old s.args.end s.args.distance s.window.old s.pos s.back
+       × (s.pos < s.limit → 32 ≤ s.back);
+ }
+
+diff --git a/proofs/Lz4.antt b/proofs/Lz4.antt
+index a0b17626c7ce1bf4efbb36807706db6f31e6aa1a..4df85d0046b8acaf9f7849d808e57d12d5e7d629 100644
+--- a/proofs/Lz4.antt
++++ b/proofs/Lz4.antt
+@@ -219,6 +219,36 @@ copy_short-returns-clause-written p =
+         p.lane.ensures.value in
+     grind_qf
+
++pub widen-seed-preserved : needs.widen-seed-preserved-goal
++widen-seed-preserved p =
++    let (ready, _, _, _, (m, multiple)) = p.seed.invariant in
++    let a = p.args in
++    let step = stripe a.window.old a.end a.distance omega omega ready m
++        (p.seed.pos - p.seed.back) p.min.result omega omega omega omega omega p.lane.ensures.value in
++    elim p.if-pos-back.branch [
++      | inl doubled ↦
++          (rw p.pos.is step, omega, omega, omega, (m + m, omega (add-mul m m a.distance)))
++      | inr kept ↦ (rw p.pos.is step, omega, omega, omega, (m, omega))
++    ]
++
++pub widen-bulk-preserved : needs.widen-bulk-preserved-goal
++widen-bulk-preserved p =
++    let ((ready, _, _, _, periods), full) = p.bulk.invariant in
++    let enough = full omega in
++    let a = p.args in
++    let h = stripe a.window.old a.end a.distance omega omega ready periods.0
++        (p.bulk.pos - p.seed.back) 32 omega omega omega omega omega p.lane-2.ensures.value in
++    let next = stripe a.window.old a.end a.distance omega omega h periods.0
++        (p.bulk.pos + 32 - p.seed.back) 32 omega omega omega omega omega p.lane-3.ensures.value in
++    ((λ i lt. next i omega, omega, omega, omega, periods), λ left. enough)
++
++pub widen-returns-clause-written : needs.widen-returns-clause-written-goal
++widen-returns-clause-written p =
++    let a = p.args in
++    let result = finish a.window.old a.end a.distance omega omega omega a.run _ _
++        p.bulk.invariant.0.0 omega omega in
++    rw (p.end-window, p.limit.is) result
++
+ pub expand-seed-init : needs.expand-seed-init-goal
+ expand-seed-init p =
+     (seed p.args.window.old p.args.end p.args.distance omega omega, omega, omega, omega, (1, sym (one-mul _)))
+@@ -234,22 +264,21 @@ expand-seed-preserved p =
+
+ pub expand-bulk-init : needs.expand-bulk-init-goal
+ expand-bulk-init p =
+-    let (step, a, b, c, m) = p.seed.invariant in
+-    (step, a, b, c, m, λ left. grind_qf)
++    (p.seed.invariant, λ left. grind_qf)
+
+ pub expand-bulk-preserved : needs.expand-bulk-preserved-goal
+ expand-bulk-preserved p =
+-    let (ready, _, _, _, periods, full) = p.bulk.invariant in
++    let ((ready, _, _, _, periods), full) = p.bulk.invariant in
+     let enough = full omega in
+     let next = stripe p.args.window.old p.args.end p.args.distance omega omega ready periods.0
+         (p.bulk.pos - p.seed.back) 32 omega omega omega omega omega p.lane-2.ensures.value in
+-    (rw p.pos.is next, omega, omega, omega, periods, λ left. enough)
++    ((rw p.pos.is next, omega, omega, omega, periods), λ left. enough)
+
+ pub expand-returns-clause-written : needs.expand-returns-clause-written-goal
+ expand-returns-clause-written p =
+     let a = p.args in
+     let result = finish a.window.old a.end a.distance omega omega omega a.run _ _
+-        p.bulk.invariant.0 omega omega in
++        p.bulk.invariant.0.0 omega omega in
+     rw (p.end-window, p.limit.is) result
+
+ mod _ where
+@@ -285,6 +314,17 @@ make_room-returns-clause-kept known =
+     ]
+
+ -- ---- the literals and the match of a sequence
++literals_wide : (end n : ℕ) (w bytes : List ℕ)
++    → n ≤ 32
++    → 32 ≤ length bytes
++    → end + 32 ≤ length w
++    → take (end + n) (paste end w (take 32 bytes)) ≡ take end w ++ take n bytes
++literals_wide end n w bytes few room fits =
++    let part = take 32 bytes in
++    let long : length part ≡ 32 = length-take-le 32 bytes room in
++    take-paste_part end w part (omega (long, fits)) n (omega (long, few))
++    ∙ ap (λ t. take end w ++ t) (take-take-le n 32 bytes (omega (few, room)))
++
+
+ -- The first n bytes of the input, written at `end`.
+ literals_chunk : (end n : ℕ) (w bytes : List ℕ)
+@@ -322,22 +362,22 @@ put_literals-returns known =
+     let kept = known.make_room.ensures.kept in
+     let room = known.make_room.ensures.room in
+     elim known.if-make_room.branch [
+-      | inl made ↦ elim made.after-if-lit_len-le16.branch [
++      | inl made ↦ elim made.after-if-lit_len-le32.branch [
+           | inl fast ↦
+-              let long : 16 ≤ length whole =
+-                grind_qf (fast.if-len-ge16.is, fast.len.ensures.value) in
+-              let fits : end + 16 ≤ length w =
+-                omega (room made.if-make_room.is, fast.if-lit_len-le16.is) in
+-              let sixteen : length fast.chunk_at_mut.result.new ≡ 16 =
++              let long : 32 ≤ length whole =
++                grind_qf (fast.if-len-ge32.is, fast.len.ensures.value) in
++              let fits : end + 32 ≤ length w =
++                omega (room made.if-make_room.is, fast.if-lit_len-le32.is) in
++              let sixteen : length fast.chunk_at_mut.result.new ≡ 32 =
+                 ap length fast.end-value ∙ fast.copy_chunk_at-chunk.range-length in
+-              let pasted : known.args.out.new ≡ paste end w (take 16 whole) =
++              let pasted : known.args.out.new ≡ paste end w (take 32 whole) =
+                 grind (fast.chunk_at_mut.ensures.after sixteen, fast.end-value,
+                   fast.copy_chunk_at-chunk.ensures.value, fast.deref_mut.ensures.before,
+-                  fast.deref_mut.ensures.after, length-take-le 16 whole long, lengths) in
++                  fast.deref_mut.ensures.after, length-take-le 32 whole long, lengths) in
+               let first : take (end + lit_len) known.args.out.new
+                     ≡ take end known.args.out.old ++ take lit_len whole =
+                 rw pasted
+-                  (literals_chunk end lit_len w whole fast.if-lit_len-le16.is long fits)
++                  (literals_wide end lit_len w whole fast.if-lit_len-le32.is long fits)
+                 ∙ ap (λ t. t ++ take lit_len whole) kept in
+               (rw made.value-is first,
+                grind_qf (made.value-is, room made.if-make_room.is,
+@@ -352,8 +392,8 @@ put_literals-returns known =
+                 omega (room made.if-make_room.is, few) in
+               let pasted : known.args.out.new ≡ paste end w part =
+                 grind (slow.put.ensures.value,
+-                  slow.deref_mut-else-lit_len-le16.ensures.before,
+-                  slow.deref_mut-else-lit_len-le16.ensures.after) in
++                  slow.deref_mut-else-lit_len-le32.ensures.before,
++                  slow.deref_mut-else-lit_len-le32.ensures.after) in
+               let same : take lit_len part ≡ take lit_len whole =
+                 grind (known.requires, take-take-le lit_len lit_len whole (grind_qf)) in
+               let first : take (end + lit_len) known.args.out.new
+@@ -363,9 +403,9 @@ put_literals-returns known =
+                 ∙ ap (λ t. t ++ take lit_len whole) kept in
+               (rw made.value-is first,
+                grind_qf (made.value-is, room made.if-make_room.is, few,
+-                 slow.deref_mut-else-lit_len-le16.range-last_length,
+-                 slow.deref_mut-else-lit_len-le16.ensures.before,
+-                 slow.deref_mut-else-lit_len-le16.ensures.after))
++                 slow.deref_mut-else-lit_len-le32.range-last_length,
++                 slow.deref_mut-else-lit_len-le32.ensures.before,
++                 slow.deref_mut-else-lit_len-le32.ensures.after))
+         ]
+       | inr exact ↦
+           let X = exact.borrow-extend_from_slice.new in
+diff --git a/src/lib.rt b/src/lib.rt
+index 1d2e6ddc665d2115b64ea96405c622292bd907f8..f8ca5712ca06ee3275a6c76ba90ecd56065f23d2 100644
+--- a/src/lib.rt
++++ b/src/lib.rt
+@@ -161,8 +161,8 @@ fn copy_short(window: &mut [u8], end: usize, run: usize, distance: usize) -> usi
+     next_end
+ }
+
+-/// A distant source permits two ordered lane loads per iteration.
+-/// For a narrow dictionary, first construct a lane of valid history.
++/// Use a wider displacement on long matches from nearby history.
++/// Keep the short-period and single-byte paths for the other cases.
+ #[inline(always)]
+ fn copy(window: &mut [u8], end: usize, run: usize, distance: usize) -> usize
+     requires room { end + run + 64 ≤ length window.old }
+@@ -170,6 +170,9 @@ fn copy(window: &mut [u8], end: usize, run: usize, distance: usize) -> usize
+     ensures end { result ≡ end + run }
+     ensures written { take result window.new ≡ twin.copy_back run distance (take end window.old) }
+ {
++    if run >= 256 && distance < 512 && distance > 1 {
++        return widen(window, end, run, distance);
++    }
+     if distance < 32 {
+         return expand(window, end, run, distance);
+     }
+@@ -183,6 +186,35 @@ fn copy(window: &mut [u8], end: usize, run: usize, distance: usize) -> usize
+     limit
+ }
+
++/// Double the displacement only when two full periods are in the prefix.
++/// Each displacement is a multiple of the original distance, even when a
++/// lane crosses a period boundary. The tail may use the usual 64-byte slack.
++#[inline(never)]
++fn widen(window: &mut [u8], end: usize, run: usize, distance: usize) -> usize
++    requires room { end + run + 64 ≤ length window.old }
++    requires distance { 1 ≤ distance × distance ≤ end }
++    ensures end { result ≡ end + run }
++    ensures written { take result window.new ≡ twin.copy_back run distance (take end window.old) }
++{
++    let limit = end + run;
++    let base = end - distance;
++    let mut pos = end;
++    let mut back = distance;
++    'seed: while back < 512 && pos < limit {
++        lane(window, pos, back);
++        pos += back.min(32);
++        if pos - base >= back * 2 {
++            back *= 2;
++        }
++    }
++    'bulk: while pos < limit {
++        lane(window, pos, back);
++        lane(window, pos + 32, back);
++        pos += SLACK;
++    }
++    limit
++}
++
+ /// Expand the existing period until a full lane can be committed. After
+ /// that point a fixed displacement works for the entire remaining match.
+ #[inline(never)]
+@@ -255,8 +287,8 @@ fn put_literals(out: &mut Vec<u8>, end: usize, lit_len: usize, taken: &[u8], who
+     ensures { take result out.new ≡ take end out.old ++ take lit_len whole.now × result ≤ length out.new }
+ {
+     if make_room(out, end, lit_len) {
+-        if lit_len <= 16 && whole.len() >= 16 {
+-            let chunk: [u8; 16] = copy_chunk_at(whole, 0);
++        if lit_len <= 32 && whole.len() >= 32 {
++            let chunk: [u8; 32] = copy_chunk_at(whole, 0);
+             *chunk_at_mut(out, end) = chunk;
+         } else {
+             put(out, end, taken);

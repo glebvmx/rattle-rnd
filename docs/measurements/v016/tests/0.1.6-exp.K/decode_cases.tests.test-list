@@ -1,0 +1,10 @@
+d7d0d6c1c4ab4c7e decode_cases::preview_every_second_token
+09e858d4f229e747 decode_cases::reject_bad_second_offsets_then_reuse
+70ae8943c1b7331c decode_cases::paired_input_and_output_limits
+79f41f6a198101f6 decode_cases::strict_last_match_boundary
+1b317a78ff539f0f decode_cases::strict_literal_only
+9acecb762220c613 decode_cases::strict_end_grid
+bc59aa964c26a4bd decode_cases::strict_last_match_after_preview
+0373bf2eb632aac7 decode_cases::strict_window_slack_and_reuse
+9799b0ea6f651178 decode_cases::periodic_lanes
+c7bc16f6d9be3a4a decode_cases::long_period_then_short_match

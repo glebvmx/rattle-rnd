@@ -28,18 +28,26 @@ copy = record {
       × s.args.end ≤ s.pos;
 }
 
+-- The usable displacement is a multiple of the original period, and the
+-- corresponding source still starts in the periodic part of the dictionary.
+abbrev Period : List ℕ → ℕ → ℕ → List ℕ → ℕ → ℕ → Type 0
+Period raw start d now pos back =
+    Tile raw start d now pos × start ≤ pos × back ≤ pos
+    × start + back ≤ pos + d × ((m : ℕ) × (back ≡ m * d))
+
+abbrev pub widen : given.widen-given
+widen = record {
+  seed = λ s. Period s.args.window.old s.args.end s.args.distance s.window.old s.pos s.back;
+  bulk = λ s.
+      Period s.args.window.old s.args.end s.args.distance s.window.old s.pos s.back
+      × (s.pos < s.limit → 512 ≤ s.back);
+}
+
 abbrev pub expand : given.expand-given
 expand = record {
-  seed = λ s.
-      Tile s.args.window.old s.args.end s.args.distance s.window.old s.pos
-      × s.args.end ≤ s.pos × s.back ≤ s.pos
-      × s.args.end + s.back ≤ s.pos + s.args.distance
-      × ((m : ℕ) × (s.back ≡ m * s.args.distance));
+  seed = λ s. Period s.args.window.old s.args.end s.args.distance s.window.old s.pos s.back;
   bulk = λ s.
-      Tile s.args.window.old s.args.end s.args.distance s.window.old s.pos
-      × s.args.end ≤ s.pos × s.back ≤ s.pos
-      × s.args.end + s.back ≤ s.pos + s.args.distance
-      × ((m : ℕ) × (s.back ≡ m * s.args.distance))
+      Period s.args.window.old s.args.end s.args.distance s.window.old s.pos s.back
       × (s.pos < s.limit → 32 ≤ s.back);
 }
 

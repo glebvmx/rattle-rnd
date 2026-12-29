@@ -1,0 +1,6 @@
+decoder,workload,rank,symbol,self_overhead_pct
+rattle,json,1,lz4::decode_into,99.65
+rattle,logs,1,lz4::decode_into,99.89
+rattle,repetitive,1,lz4::decode_into,99.85
+rattle,silesia,1,lz4::decode_into,99.30
+rattle,silesia,2,lz4::expand,0.57

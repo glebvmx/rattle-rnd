@@ -1,0 +1,310 @@
+diff --git a/proofs/Invariants.antt b/proofs/Invariants.antt
+index 0a8c1122188131775dfc7ae12ed822e6163f26f7..28a6806ad4045ec84ca32f8ff446fcd181189089 100644
+--- a/proofs/Invariants.antt
++++ b/proofs/Invariants.antt
+@@ -28,18 +28,26 @@ copy = record {
+       × s.args.end ≤ s.pos;
+ }
+
++-- The usable displacement is a multiple of the original period, and the
++-- corresponding source still starts in the periodic part of the dictionary.
++abbrev Period : List ℕ → ℕ → ℕ → List ℕ → ℕ → ℕ → Type 0
++Period raw start d now pos back =
++    Tile raw start d now pos × start ≤ pos × back ≤ pos
++    × start + back ≤ pos + d × ((m : ℕ) × (back ≡ m * d))
++
++abbrev pub widen : given.widen-given
++widen = record {
++  seed = λ s. Period s.args.window.old s.args.end s.args.distance s.window.old s.pos s.back;
++  bulk = λ s.
++      Period s.args.window.old s.args.end s.args.distance s.window.old s.pos s.back
++      × (s.pos < s.limit → 512 ≤ s.back);
++}
++
+ abbrev pub expand : given.expand-given
+ expand = record {
+-  seed = λ s.
+-      Tile s.args.window.old s.args.end s.args.distance s.window.old s.pos
+-      × s.args.end ≤ s.pos × s.back ≤ s.pos
+-      × s.args.end + s.back ≤ s.pos + s.args.distance
+-      × ((m : ℕ) × (s.back ≡ m * s.args.distance));
++  seed = λ s. Period s.args.window.old s.args.end s.args.distance s.window.old s.pos s.back;
+   bulk = λ s.
+-      Tile s.args.window.old s.args.end s.args.distance s.window.old s.pos
+-      × s.args.end ≤ s.pos × s.back ≤ s.pos
+-      × s.args.end + s.back ≤ s.pos + s.args.distance
+-      × ((m : ℕ) × (s.back ≡ m * s.args.distance))
++      Period s.args.window.old s.args.end s.args.distance s.window.old s.pos s.back
+       × (s.pos < s.limit → 32 ≤ s.back);
+ }
+
+diff --git a/proofs/Lz4.antt b/proofs/Lz4.antt
+index a0b17626c7ce1bf4efbb36807706db6f31e6aa1a..ae509a138428d65645aece86356b3457ffb0d0c7 100644
+--- a/proofs/Lz4.antt
++++ b/proofs/Lz4.antt
+@@ -219,6 +219,36 @@ copy_short-returns-clause-written p =
+         p.lane.ensures.value in
+     grind_qf
+
++pub widen-seed-preserved : needs.widen-seed-preserved-goal
++widen-seed-preserved p =
++    let (ready, _, _, _, (m, multiple)) = p.seed.invariant in
++    let a = p.args in
++    let step = stripe a.window.old a.end a.distance omega omega ready m
++        (p.seed.pos - p.seed.back) p.min.result omega omega omega omega omega p.lane.ensures.value in
++    elim p.if-pos-back.branch [
++      | inl doubled ↦
++          (rw p.pos.is step, omega, omega, omega, (m + m, omega (add-mul m m a.distance)))
++      | inr kept ↦ (rw p.pos.is step, omega, omega, omega, (m, omega))
++    ]
++
++pub widen-bulk-preserved : needs.widen-bulk-preserved-goal
++widen-bulk-preserved p =
++    let ((ready, _, _, _, periods), full) = p.bulk.invariant in
++    let enough = full omega in
++    let a = p.args in
++    let h = stripe a.window.old a.end a.distance omega omega ready periods.0
++        (p.bulk.pos - p.seed.back) 32 omega omega omega omega omega p.lane-2.ensures.value in
++    let next = stripe a.window.old a.end a.distance omega omega h periods.0
++        (p.bulk.pos + 32 - p.seed.back) 32 omega omega omega omega omega p.lane-3.ensures.value in
++    ((λ i lt. next i omega, omega, omega, omega, periods), λ left. enough)
++
++pub widen-returns-clause-written : needs.widen-returns-clause-written-goal
++widen-returns-clause-written p =
++    let a = p.args in
++    let result = finish a.window.old a.end a.distance omega omega omega a.run _ _
++        p.bulk.invariant.0.0 omega omega in
++    rw (p.end-window, p.limit.is) result
++
+ pub expand-seed-init : needs.expand-seed-init-goal
+ expand-seed-init p =
+     (seed p.args.window.old p.args.end p.args.distance omega omega, omega, omega, omega, (1, sym (one-mul _)))
+@@ -234,22 +264,21 @@ expand-seed-preserved p =
+
+ pub expand-bulk-init : needs.expand-bulk-init-goal
+ expand-bulk-init p =
+-    let (step, a, b, c, m) = p.seed.invariant in
+-    (step, a, b, c, m, λ left. grind_qf)
++    (p.seed.invariant, λ left. grind_qf)
+
+ pub expand-bulk-preserved : needs.expand-bulk-preserved-goal
+ expand-bulk-preserved p =
+-    let (ready, _, _, _, periods, full) = p.bulk.invariant in
++    let ((ready, _, _, _, periods), full) = p.bulk.invariant in
+     let enough = full omega in
+     let next = stripe p.args.window.old p.args.end p.args.distance omega omega ready periods.0
+         (p.bulk.pos - p.seed.back) 32 omega omega omega omega omega p.lane-2.ensures.value in
+-    (rw p.pos.is next, omega, omega, omega, periods, λ left. enough)
++    ((rw p.pos.is next, omega, omega, omega, periods), λ left. enough)
+
+ pub expand-returns-clause-written : needs.expand-returns-clause-written-goal
+ expand-returns-clause-written p =
+     let a = p.args in
+     let result = finish a.window.old a.end a.distance omega omega omega a.run _ _
+-        p.bulk.invariant.0 omega omega in
++        p.bulk.invariant.0.0 omega omega in
+     rw (p.end-window, p.limit.is) result
+
+ mod _ where
+@@ -298,6 +327,18 @@ literals_chunk end n w bytes few room fits =
+     take-paste_part end w part (omega (long, fits)) n (omega (long, few))
+     ∙ ap (λ t. take end w ++ t) (take-take-le n 16 bytes (omega (few, room)))
+
++pub copy_direct-returns-clause-written : needs.copy_direct-returns-clause-written-goal
++copy_direct-returns-clause-written p =
++    let a = p.args in
++    let initial = seed a.window.old a.end a.distance omega omega in
++    let first = stripe a.window.old a.end a.distance omega omega initial 1
++        (a.end - a.distance) 32 omega (omega (one-mul a.distance))
++        omega omega omega p.lane.ensures.value in
++    let second = stripe a.window.old a.end a.distance omega omega first 1
++        (a.end + 32 - a.distance) (a.run - 32) omega (omega (one-mul a.distance))
++        omega omega omega p.lane-2.ensures.value in
++    rw p.end-window (finish a.window.old a.end a.distance omega omega omega a.run _ _ second omega omega)
++
+ pub write_short-returns-clause-written : needs.write_short-returns-clause-written-goal
+ write_short-returns-clause-written known =
+     let end = known.args.end in
+@@ -311,7 +352,7 @@ write_short-returns-clause-written known =
+         known.copy_chunk_at-chunk.ensures.value, length-take-le 16 whole omega, lengths) in
+     let front : take (end + lit) known.borrow-chunk_at_mut.new ≡ take end w ++ take lit whole =
+       rw pasted (literals_chunk end lit w whole omega omega omega) in
+-    rw known.end-out (known.copy_short.ensures.written ∙ ap (copy_back known.args.run known.args.d) front)
++    rw known.end-out (known.copy_direct.ensures.written ∙ ap (copy_back known.args.run known.args.d) front)
+
+ pub put_literals-returns : needs.put_literals-returns-goal
+ put_literals-returns known =
+@@ -687,9 +728,9 @@ sequences_into-loop-input-preserved known =
+      grind_qf (known.follow-end.ensures.bound, known.deref_mut-then-d-end.ensures.after))
+
+ -- The first extension byte already terminates the model's variable-length
+--- parser when it fits a 32-byte copy. There can be no overflow or second byte.
++-- parser when it fits a 64-byte copy. There can be no overflow or second byte.
+ single-extension : {input rest : List ℕ} {result : Option ℕ} {b : ℕ}
+-    → result leaving rest ≡ next input → result ≡ some b → b ≤ 13
++    → result leaving rest ≡ next input → result ≡ some b → b ≤ 45
+     → some (19 + b) leaving rest ≡ extended 19 input
+ unfolding next_byte and_then if◌then◌else◌
+ single-extension {input} {rest} {b = b} call success small =
+diff --git a/src/lib.rt b/src/lib.rt
+index 1d2e6ddc665d2115b64ea96405c622292bd907f8..f8bf06c46e907416705b383f7be0c49514600bdc 100644
+--- a/src/lib.rt
++++ b/src/lib.rt
+@@ -161,8 +161,8 @@ fn copy_short(window: &mut [u8], end: usize, run: usize, distance: usize) -> usi
+     next_end
+ }
+
+-/// A distant source permits two ordered lane loads per iteration.
+-/// For a narrow dictionary, first construct a lane of valid history.
++/// Use a wider displacement on long matches from nearby history.
++/// Keep the short-period and single-byte paths for the other cases.
+ #[inline(always)]
+ fn copy(window: &mut [u8], end: usize, run: usize, distance: usize) -> usize
+     requires room { end + run + 64 ≤ length window.old }
+@@ -170,6 +170,9 @@ fn copy(window: &mut [u8], end: usize, run: usize, distance: usize) -> usize
+     ensures end { result ≡ end + run }
+     ensures written { take result window.new ≡ twin.copy_back run distance (take end window.old) }
+ {
++    if run >= 256 && distance < 512 && distance > 1 {
++        return widen(window, end, run, distance);
++    }
+     if distance < 32 {
+         return expand(window, end, run, distance);
+     }
+@@ -183,6 +186,35 @@ fn copy(window: &mut [u8], end: usize, run: usize, distance: usize) -> usize
+     limit
+ }
+
++/// Double the displacement only when two full periods are in the prefix.
++/// Each displacement is a multiple of the original distance, even when a
++/// lane crosses a period boundary. The tail may use the usual 64-byte slack.
++#[inline(never)]
++fn widen(window: &mut [u8], end: usize, run: usize, distance: usize) -> usize
++    requires room { end + run + 64 ≤ length window.old }
++    requires distance { 1 ≤ distance × distance ≤ end }
++    ensures end { result ≡ end + run }
++    ensures written { take result window.new ≡ twin.copy_back run distance (take end window.old) }
++{
++    let limit = end + run;
++    let base = end - distance;
++    let mut pos = end;
++    let mut back = distance;
++    'seed: while back < 512 && pos < limit {
++        lane(window, pos, back);
++        pos += back.min(32);
++        if pos - base >= back * 2 {
++            back *= 2;
++        }
++    }
++    'bulk: while pos < limit {
++        lane(window, pos, back);
++        lane(window, pos + 32, back);
++        pos += SLACK;
++    }
++    limit
++}
++
+ /// Expand the existing period until a full lane can be committed. After
+ /// that point a fixed displacement works for the entire remaining match.
+ #[inline(never)]
+@@ -303,25 +335,41 @@ fn direct_length(token: u8, bytes: &mut &[u8]) -> Option<usize>
+         return Some(low + MIN_MATCH);
+     }
+     let extra = next(bytes)?;
+-    if extra > 13 {
++    if extra > 45 {
+         return None;
+     }
+     Some(19 + extra as usize)
+ }
+
+-/// Store one short, non-overlapping sequence. The 32-byte snapshot is
+-/// taken after the literals, even when the match starts in those literals.
++/// Use a second lane only for a match that actually reaches it.
++#[inline(always)]
++fn copy_direct(window: &mut [u8], end: usize, run: usize, distance: usize) -> usize
++    requires room { end + 64 ≤ length window.old }
++    requires direct { run ≤ 64 × run ≤ distance × distance ≤ end }
++    ensures end { result ≡ end + run }
++    ensures written { take result window.new ≡ twin.copy_back run distance (take end window.old) }
++{
++    if run <= 32 {
++        return copy_short(window, end, run, distance);
++    }
++    lane(window, end, distance);
++    lane(window, end + 32, distance);
++    end + run
++}
++
++/// Take both match snapshots after the literals, even when the match
++/// starts in those literals.
+ #[inline(always)]
+ fn write_short(out: &mut [u8], end: usize, whole: &[u8], lit: usize, run: usize, d: usize) -> usize
+     requires input { 16 ≤ length whole.now × lit ≤ 14 }
+     requires output { end + 96 ≤ length out.old }
+-    requires direct { run ≤ 32 × run ≤ d × d ≤ end + lit }
++    requires direct { run ≤ 64 × run ≤ d × d ≤ end + lit }
+     ensures end { result ≡ end + lit + run }
+     ensures written { take result out.new ≡ twin.copy_back run d (take end out.old ++ take lit whole.now) }
+ {
+     let chunk: [u8; 16] = copy_chunk_at(whole, 0);
+     *chunk_at_mut(out, end) = chunk;
+-    copy_short(out, end + lit, run, d)
++    copy_direct(out, end + lit, run, d)
+ }
+
+ /// Try the second sequence against the prefix produced by the first.
+@@ -344,7 +392,7 @@ fn follow<'a>(bytes: &mut &'a [u8], ahead: Option<u8>, input: &'a [u8], out: &mu
+             let (_, mut probe) = input.split_at(lit);
+             if let Some(d) = offset_of(&mut probe) {
+                 if let Some(run) = direct_length(token, &mut probe) {
+-                    if run >= 4 && run <= 32 && run <= d && d <= end + lit {
++                    if run >= 4 && run <= 64 && run <= d && d <= end + lit {
+                         *bytes = probe;
+                         return write_short(out, end, input, lit, run, d);
+                     }
+@@ -367,14 +415,14 @@ fn sequences_into(bytes: &mut &[u8], out: &mut Vec<u8>) -> Option<usize>
+         // Probe only a private cursor. On a miss the general parser starts
+         // just after the same token, with both input and window untouched.
+         // One token is consumed. Two steps need at most 2 * 18 input
+-        // bytes and 2 * (14 + 32) output bytes plus 64 bytes of slack.
+-        if input.len() >= 35 && out.len() - end >= 156 && end <= usize::MAX - 206 {
++        // bytes and 2 * (14 + 64) output bytes plus 64 bytes of slack.
++        if input.len() >= 35 && out.len() - end >= 220 && end <= usize::MAX - 220 {
+             let lit = literal_field(token);
+             if lit < 15 {
+                 let (_, mut probe) = input.split_at(lit);
+                 if let Some(d) = offset_of(&mut probe) {
+                     if let Some(run) = direct_length(token, &mut probe) {
+-                        if run >= 4 && run <= 32 && run <= d && d <= end + lit {
++                        if run >= 4 && run <= 64 && run <= d && d <= end + lit {
+                             // Look ahead on a private cursor before the first copy.
+                             // Keep probe on the second token until follow commits.
+                             let mut tail = probe;
+@@ -475,7 +523,7 @@ fn follow_strict<'a>(bytes: &mut &'a [u8], ahead: Option<u8>, input: &'a [u8], o
+             let (_, mut probe) = input.split_at(lit);
+             if let Some(d) = offset_of(&mut probe) {
+                 if let Some(run) = direct_length(token, &mut probe) {
+-                    if run >= 4 && run <= 32 && run <= d && d <= end + lit {
++                    if run >= 4 && run <= 64 && run <= d && d <= end + lit {
+                         *bytes = probe;
+                         return (write_short(out, end, input, lit, run, d), run);
+                     }
+@@ -499,14 +547,14 @@ pub fn decode_strict_into(block: &[u8], out: &mut Vec<u8>) -> Option<usize>
+         // Probe only a private cursor. On a miss the general parser starts
+         // just after the same token, with both input and window untouched.
+         // One token is consumed. Two steps need at most 2 * 18 input
+-        // bytes and 2 * (14 + 32) output bytes plus 64 bytes of slack.
+-        if input.len() >= 35 && out.len() - end >= 156 && end <= usize::MAX - 206 {
++        // bytes and 2 * (14 + 64) output bytes plus 64 bytes of slack.
++        if input.len() >= 35 && out.len() - end >= 220 && end <= usize::MAX - 220 {
+             let lit = literal_field(token);
+             if lit < 15 {
+                 let (_, mut probe) = input.split_at(lit);
+                 if let Some(d) = offset_of(&mut probe) {
+                     if let Some(run) = direct_length(token, &mut probe) {
+-                        if run >= 4 && run <= 32 && run <= d && d <= end + lit {
++                        if run >= 4 && run <= 64 && run <= d && d <= end + lit {
+                             // Look ahead on a private cursor before the first copy.
+                             // Keep probe on the second token until follow_strict commits.
+                             let mut tail = probe;

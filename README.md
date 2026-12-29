@@ -6,11 +6,11 @@
 
 Supply a **raw LZ4 block**. A framed `.lz4` file needs a frame reader first. This research implementation has no output quota. Use bounded, trusted inputs.
 
-**Version 0.1.5** introduces a new sequence parser, a periodic match copier and new proofs for the output window. [Two AnTT theorems](docs/VERIFICATION.md#compatibility-with-014) show that the permissive and strict models return exactly the same results as their 0.1.4 counterparts, including rejection. All six public signatures, their contracts and the permissive CLI default remain unchanged. [Two Blocks, One Output](docs/STRICT_LZ4.md) explains why two encodings of the same bytes can differ in validity.
+**Version 0.1.6** expands the initialized period before copying long overlapping matches. It retains the paired sequence parser introduced in earlier releases. [Two AnTT theorems](docs/VERIFICATION.md#compatibility-with-014) show that the permissive and strict models return exactly the same results as their 0.1.4 counterparts, including rejection. All six public signatures, their contracts and the permissive CLI default remain unchanged. [Two Blocks, One Output](docs/STRICT_LZ4.md) explains why two encodings of the same bytes can differ in validity.
 
 ## Use as a library
 
-For **0.1.5**, download the [source archive](https://github.com/glebvmx/rattle-rnd/releases/download/v0.1.5/rattle_lz4_block-0.1.5.tar.gz) and verify its SHA-256 against the [release notes](https://github.com/glebvmx/rattle-rnd/releases/tag/v0.1.5). If [Rattle on Legs](https://rattle.onle.gs/m/rattle_lz4_block/) does not list this version yet, extract the archive and use a [local override](docs/API.md#using-a-local-copy).
+For **0.1.6**, download the [source archive](https://github.com/glebvmx/rattle-rnd/releases/download/v0.1.6/rattle_lz4_block-0.1.6.tar.gz) and verify its SHA-256 against the [release notes](https://github.com/glebvmx/rattle-rnd/releases/tag/v0.1.6). If [Rattle on Legs](https://rattle.onle.gs/m/rattle_lz4_block/) does not list this version yet, extract the archive and use a [local override](docs/API.md#using-a-local-copy).
 
 In your project's `.bazelrc`, put [Rattle on Legs](https://rattle.onle.gs/) first. Bazel checks it for the decoder and falls back to the Bazel Central Registry for dependencies such as `rules_cc`.
 
@@ -19,10 +19,10 @@ common --registry=https://rattle.onle.gs
 common --registry=https://bcr.bazel.build
 ```
 
-In your root `MODULE.bazel`, select the decoder version. Use this line with the local override until 0.1.5 is listed.
+In your root `MODULE.bazel`, select the decoder version. Use this line with the local override until 0.1.6 is listed.
 
 ```starlark
-bazel_dep(name = "rattle_lz4_block", version = "0.1.5")
+bazel_dep(name = "rattle_lz4_block", version = "0.1.6")
 ```
 
 Keep your [local Rattle override](https://rattle.onle.gs/add/#rattle-override) in the same file. Bazel ignores overrides in dependencies. If your project needs an override, point `path` at the directory containing `MODULE.bazel` in your configured Rattle checkout.
@@ -85,7 +85,16 @@ The [decoder](src/lib.rt) agrees with the [permissive model](specs/Lz4.antt) or 
 
 ## Performance
 
-Across 18 workloads on a Ryzen 9 5900X, throughput changed by +1.05% for `decode`, +0.45% for `decode_into`, −1.34% for `decode_strict` and −1.78% for `decode_strict_into` relative to 0.1.4. The 95% interval for strict reuse spans −2.37% to −1.11%. See the [paired measurements](docs/BENCHMARKS.md) for timings, per-workload variation and comparisons with liblz4.
+On a Ryzen 9 5900X the 1 MiB repetitive block reached **64,937 MiB/s** in Normal with a reusable buffer. The paired gain over 0.1.5 was **9.695×** (95% interval 9.177–9.781). JSON and logs had no clear speed change. Silesia was 0.8% slower in pairs.
+
+| 1 MiB Normal | MiB/s | Research goal |
+|---|---:|---:|
+| Repetitive | 64,937 | 50,000 |
+| JSON | 11,819 | 12,000 |
+| Silesia sample | 5,004 | 4,800 |
+| Logs | 6,343 | 6,500 |
+
+Both modes met the regression limits after repeating the 48-block matrix. The tightest result was a 4.93% slowdown on 1 KiB logs in Normal. Across 18 independent cases per API the geometric means were 0.38–0.59% below 0.1.5. See the [English report](docs/performance.md), [русский отчёт](docs/performance.ru.md), [raw results and replay commands](docs/measurements/v016/) and [historical comparisons](docs/BENCHMARKS.md).
 
 ## Rattle compiler
 
@@ -108,7 +117,7 @@ Next, [connect the matching Rattle sources](docs/DEVELOPMENT.md#the-compiler-fro
 
 ## Reproduce the checks
 
-Set up the [pinned Rattle toolchain](docs/DEVELOPMENT.md#building), GCC, curl and Python 3. From the repository root, run
+Set up the [pinned Rattle toolchain](docs/DEVELOPMENT.md#building), GCC, curl, Go 1.22 or newer and Python 3. From the repository root, run
 
 ```sh
 bash ci/check.sh

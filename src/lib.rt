@@ -161,8 +161,8 @@ fn copy_short(window: &mut [u8], end: usize, run: usize, distance: usize) -> usi
     next_end
 }
 
-/// A distant source permits two ordered lane loads per iteration.
-/// For a narrow dictionary, first construct a lane of valid history.
+/// Use a wider displacement on long matches from nearby history.
+/// Keep the short-period and single-byte paths for the other cases.
 #[inline(always)]
 fn copy(window: &mut [u8], end: usize, run: usize, distance: usize) -> usize
     requires room { end + run + 64 ≤ length window.old }
@@ -170,7 +170,7 @@ fn copy(window: &mut [u8], end: usize, run: usize, distance: usize) -> usize
     ensures end { result ≡ end + run }
     ensures written { take result window.new ≡ twin.copy_back run distance (take end window.old) }
 {
-    if distance < 32 {
+    if distance < 128 {
         return expand(window, end, run, distance);
     }
     let limit = end + run;
@@ -178,6 +178,35 @@ fn copy(window: &mut [u8], end: usize, run: usize, distance: usize) -> usize
     'stream: while pos < limit {
         lane(window, pos, distance);
         lane(window, pos + 32, distance);
+        pos += SLACK;
+    }
+    limit
+}
+
+/// Double the displacement only when two full periods are in the prefix.
+/// Each displacement is a multiple of the original distance, even when a
+/// lane crosses a period boundary. The tail may use the usual 64-byte slack.
+#[inline(always)]
+fn widen(window: &mut [u8], end: usize, run: usize, distance: usize) -> usize
+    requires room { end + run + 64 ≤ length window.old }
+    requires distance { 1 ≤ distance × distance ≤ end }
+    ensures end { result ≡ end + run }
+    ensures written { take result window.new ≡ twin.copy_back run distance (take end window.old) }
+{
+    let limit = end + run;
+    let base = end - distance;
+    let mut pos = end;
+    let mut back = distance;
+    'seed: while back < 512 && pos < limit {
+        lane(window, pos, back);
+        pos += back.min(32);
+        if pos - base >= back * 2 {
+            back *= 2;
+        }
+    }
+    'bulk: while pos < limit {
+        lane(window, pos, back);
+        lane(window, pos + 32, back);
         pos += SLACK;
     }
     limit
@@ -197,6 +226,9 @@ fn expand(window: &mut [u8], end: usize, run: usize, distance: usize) -> usize
         let value = window[end - 1];
         window[end..limit].fill(value);
         return limit;
+    }
+    if run >= 256 {
+        return widen(window, end, run, distance);
     }
     let mut pos = end;
     let mut back = distance;

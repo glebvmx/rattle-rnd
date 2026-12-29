@@ -1,4 +1,4 @@
-# Authorship of rattle_lz4_block 0.1.5
+# Authorship of rattle_lz4_block
 
 Gleb Orlioglo (glebvmx) wrote the [LZ4 decoder](../src/lib.rt), the
 [block grammar](../specs/Lz4.antt) and the [strict ending rules](../specs/Trace.antt).
@@ -21,7 +21,16 @@ The [reference C code][lz4] is fetched for comparisons. The
 [compatibility proof](../migration/specs/Equivalence.antt) uses the previous
 models only in a [test target](../migration/BUILD.bazel).
 
-## Source audit
+## Long overlapping matches in 0.1.6
+
+The [Blood study](https://github.com/glebvmx/blood-lz4/blob/a67d63c8ddcc3800ba5642ac06f1a2a0830063f7/docs/performance.md)
+motivated increasing the copy distance. The [Blood decoder](https://github.com/glebvmx/blood-lz4/blob/a67d63c8ddcc3800ba5642ac06f1a2a0830063f7/src/block.blood)
+copies complete initialized prefixes. Rattle uses the existing lane primitive and
+a new AnTT invariant to track the usable displacement. The [measurement tools](../benchmark/study016/)
+consume results from the Blood benchmark programs. The decoder has no Blood
+runtime dependency or foreign calls.
+
+## Source audit for 0.1.5
 
 The implementation was developed with access to earlier sources. The review
 combined a comparison of source text with a manual check of the parser, copy

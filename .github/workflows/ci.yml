@@ -14,6 +14,8 @@ jobs:
     name: The implementation and its proofs
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    env:
+      GOTOOLCHAIN: local
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -32,14 +34,30 @@ jobs:
           tree=$(mktemp -d)
           git archive HEAD | tar -x -C "$tree"
           bash "$tree/ci/check_inputs.sh"
-          touch "$tree/src/unlisted.rt"
-          if bash "$tree/ci/check_inputs.sh" >/dev/null 2>&1; then
-            echo "Accepted a source file missing from the manifest" >&2
-            exit 1
-          fi
+          for path in src/unlisted.rt benchmark/study016/internal/unlisted.go; do
+            touch "$tree/$path"
+            if bash "$tree/ci/check_inputs.sh" >/dev/null 2>&1; then
+              echo "Accepted $path missing from the manifest" >&2
+              exit 1
+            fi
+            rm "$tree/$path"
+          done
 
       - name: Test the release checks offline
         run: python3 -B ci/test_release.py
+
+      - name: Test and vet the Go measurement tools
+        working-directory: benchmark/study016
+        run: |
+          go version
+          go test ./...
+          go vet ./...
+          data=../../docs/measurements/v016
+          (cd "$data" && sha256sum --check --quiet --strict SHA256SUMS)
+          go run . -in "$data/raw" -out "$RUNNER_TEMP/study" -require-pass
+          go run ./cmd/holdout -in "$data/holdout" -out "$RUNNER_TEMP/control" -require-pass
+          diff -ru "$data/report" "$RUNNER_TEMP/study"
+          diff -ru "$data/holdout" "$RUNNER_TEMP/control"
 
       - name: Restore the pinned compiler
         run: bash ci/setup_rattle.sh
