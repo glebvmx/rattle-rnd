@@ -6,13 +6,15 @@
 
 Supply a **raw LZ4 block**. A framed `.lz4` file needs a frame reader first. This research implementation has no output quota. Use bounded, trusted inputs.
 
-**Version 0.1.6** expands the initialized period before copying long overlapping matches. It retains the paired sequence parser introduced in earlier releases. [Two AnTT theorems](docs/VERIFICATION.md#compatibility-with-014) show that the permissive and strict models return exactly the same results as their 0.1.4 counterparts, including rejection. All six public signatures, their contracts and the permissive CLI default remain unchanged. [Two Blocks, One Output](docs/STRICT_LZ4.md) explains why two encodings of the same bytes can differ in validity.
+**Version 0.1.7** packages just the library, its specifications and proofs, the two Bazel files, LICENSE and NOTICE. The six APIs and their proofs are unchanged from 0.1.6. The [benchmark data](docs/measurements/v016/), [articles](docs/BENCHMARKS.md), test drivers and CI tools stay in this repository.
+
+The decoder expands the initialized period before copying long overlapping matches. It retains the paired sequence parser introduced in earlier releases. [Two AnTT theorems](docs/VERIFICATION.md#compatibility-with-014) show that the permissive and strict models return exactly the same results as their 0.1.4 counterparts, including rejection. All six public signatures, their contracts and the permissive CLI default remain unchanged. [Two Blocks, One Output](docs/STRICT_LZ4.md) explains why two encodings of the same bytes can differ in validity.
 
 ## Use as a library
 
 This project ships the LZ4 source, specifications and proofs. The [Rattle toolchain](https://github.com/glebvmx/rattle) is maintained separately.
 
-For **0.1.6**, download the [source archive](https://github.com/glebvmx/rattle-rnd/releases/download/v0.1.6/rattle_lz4_block-0.1.6.tar.gz) and verify its SHA-256 against the [release notes](https://github.com/glebvmx/rattle-rnd/releases/tag/v0.1.6). If [Rattle on Legs](https://rattle.onle.gs/m/rattle_lz4_block/) does not list this version yet, extract the archive and use a [local override](docs/API.md#using-a-local-copy).
+For **0.1.7**, download the [source archive](https://github.com/glebvmx/rattle-rnd/releases/download/v0.1.7/rattle_lz4_block-0.1.7.tar.gz) and verify its SHA-256 against the [release notes](https://github.com/glebvmx/rattle-rnd/releases/tag/v0.1.7). If [Rattle on Legs](https://rattle.onle.gs/m/rattle_lz4_block/) does not list this version yet, extract the archive and use a [local override](docs/API.md#using-a-local-copy).
 
 In your project's `.bazelrc`, put [Rattle on Legs](https://rattle.onle.gs/) first. Bazel checks it for the decoder and falls back to the Bazel Central Registry for dependencies such as `rules_cc`.
 
@@ -21,10 +23,10 @@ common --registry=https://rattle.onle.gs
 common --registry=https://bcr.bazel.build
 ```
 
-In your root `MODULE.bazel`, select the decoder version. Use this line with the local override until 0.1.6 is listed.
+In your root `MODULE.bazel`, select the decoder version. Use this line with the local override until 0.1.7 is listed.
 
 ```starlark
-bazel_dep(name = "rattle_lz4_block", version = "0.1.6")
+bazel_dep(name = "rattle_lz4_block", version = "0.1.7")
 ```
 
 Keep your [local Rattle override](https://rattle.onle.gs/add/#rattle-override) in the same file. Bazel ignores overrides in dependencies. If your project needs an override, point `path` at the directory containing `MODULE.bazel` in your configured Rattle checkout.
@@ -100,13 +102,13 @@ Both modes met the regression limits after repeating the 48-block matrix. The ti
 
 ## Reproduce the checks
 
-Set up the [pinned Rattle toolchain](docs/DEVELOPMENT.md#building), GCC, curl, Go 1.22 or newer and Python 3. From the repository root, run
+Set up the [pinned Rattle toolchain](docs/DEVELOPMENT.md#building), GCC, curl, Go 1.22 or newer and Python 3. From a full Git checkout, run
 
 ```sh
 bash ci/check.sh
 ```
 
-The script checks the source list and hashes directly on disk, then builds both test programs. For the published 0.1.6 tarball, use the [external consumer check](ci/stand/README.md) from this checkout. It downloads and verifies two pinned liblz4 source files in temporary storage for differential tests. Only the migration check needs the historical source archive. Neither dependency is needed to decode a block. Bazel also checks the [proofs](docs/VERIFICATION.md#checking-a-release) and runs the native decoder tests.
+The script checks the source list and hashes directly on disk, then builds both test programs. It uses two pinned liblz4 source files in temporary storage for differential tests. The migration check also needs the pinned 0.1.4 source archive. See the [stand procedure](ci/stand/README.md) for archive verification. Neither dependency is needed to decode a block. Bazel also checks the [proofs](docs/VERIFICATION.md#checking-a-release) and runs the native decoder tests.
 
 ## Credits
 

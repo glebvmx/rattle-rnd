@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.1.7
+
+- Ship the decoder, its AnTT specifications and proofs, Bazel declarations, LICENSE and NOTICE in a 16-file source archive. The six public functions and proof sources are unchanged from 0.1.6.
+- Keep benchmarks, measurements, CLI programs, tests and documentation in the repository. Provide the 0.1.4 compatibility input only to the development checks.
+- Verify the exported files against the tag and run the native tests from the reviewed checkout against the published module in an independent Bazel project.
+
 ## v0.1.6
 
 - Increase the copy distance on long, overlapping matches from nearby history. Keep the single-byte fill, paired sequence parser, six API contracts, 64-byte slack and both ending policies.

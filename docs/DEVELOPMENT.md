@@ -14,7 +14,7 @@ Use the [Rattle fork](https://github.com/glebvmx/rattle) for the compiler,
 Bazel rules, standard library and logic. The LZ4 release contains source
 and proofs. Keep the toolchain outside this checkout.
 
-For 0.1.6 use the [pinned fork revision](https://github.com/glebvmx/rattle/tree/3237c1496bb7566637d2bacf51c67d8c984d4e56)
+For 0.1.7 use the [pinned fork revision](https://github.com/glebvmx/rattle/tree/3237c1496bb7566637d2bacf51c67d8c984d4e56)
 and its retained [control A executable](https://github.com/glebvmx/rattle/blob/4e41c1ff1ba3466d120965af52b424b628b86183/ci/stand/compiler.sha256).
 Bazel expects the Rattle module in the `rattle` subdirectory of that checkout.
 Connect an already prepared sibling tree from the decoder checkout.
@@ -30,6 +30,13 @@ Setup verifies the source revision and compiler digest. The operator runs the
 Actions waits for that commit's result before completing CI.
 
 ### Releasing a source module
+
+In 0.1.7, [Git export rules](../.gitattributes) select the two Bazel files,
+LICENSE, NOTICE, the library source and its AnTT specifications and proofs.
+The registry compares that export with the uploaded archive. The full test
+suite, measurements and articles remain available in the Git checkout.
+The [release script](../ci/release.py) independently lists the required files
+and verifies every exported blob against the reviewed revision.
 
 After the version in `MODULE.bazel` and the changelog land on `main`, wait
 for [CI](../.github/workflows/ci.yml) on that commit. In GitHub Actions, the

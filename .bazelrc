@@ -1,2 +1,3 @@
 # Takes the options for Rattle's folder.
 try-import %workspace%/vendor/rattle/user.bazelrc
+common --override_module=rattle=%workspace%/vendor/rattle

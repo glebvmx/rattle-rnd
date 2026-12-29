@@ -2,20 +2,7 @@
 
 module(
     name = "rattle_lz4_block",
-    version = "0.1.6",
+    version = "0.1.7",
 )
 
 bazel_dep(name = "rattle")
-local_path_override(
-    module_name = "rattle",
-    path = "vendor/rattle",
-)
-
-# Only the compatibility target needs the historical source archive.
-http_file = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_file")
-http_file(
-    name = "lz4_v014_source",
-    dev_dependency = True,
-    sha256 = "3cb17a2d36206ad654bea263886f62f9ef39f63301d741f9edadb73fbf3390fd",
-    urls = ["https://github.com/glebvmx/rattle-rnd/releases/download/v0.1.4/rattle_lz4_block-0.1.4.tar.gz"],
-)

@@ -30,8 +30,8 @@ Both parsers require a final literal-only sequence and ignore its low token nibb
 With the [Rattle setup](../README.md#use-as-a-library), replace the decoder dependency in the **consumer's** root MODULE.bazel with the following lines, adjusting the path to the extracted release or checkout. Keep the Rattle override. The path must point to the directory containing the decoder's `MODULE.bazel`. Remove only the decoder override when your chosen version is listed in the registry.
 
 ```starlark
-bazel_dep(name = "rattle_lz4_block", version = "0.1.6")
-local_path_override(module_name = "rattle_lz4_block", path = "../rattle_lz4_block-0.1.6")
+bazel_dep(name = "rattle_lz4_block", version = "0.1.7")
+local_path_override(module_name = "rattle_lz4_block", path = "../rattle_lz4_block-0.1.7")
 ```
 
 ## Ownership
