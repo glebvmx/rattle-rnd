@@ -69,6 +69,19 @@ class Checks(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'Unexpected distribution file'):
                     r.verify(sample([name]), PREFIX, HEAD)
 
+    def test_frozen_script_requires_exact_archive_and_blob(self):
+        name = 'packaging/debian/build-deb.sh'
+        index = b'100644 blob oid\t' + name.encode() + b'\0'
+        data = sample([name])
+        with patch.object(r, 'SOURCE', HEAD), patch.object(r, 'FIRST', '0.1.6'), \
+                patch.object(r, 'git', side_effect=[index, DATA, index, b'changed', index]):
+            with patch.object(r, 'SHA256', hashlib.sha256(data).hexdigest()):
+                r.verify(data, PREFIX, HEAD)
+                with self.assertRaisesRegex(ValueError, 'Changed file'):
+                    r.verify(data, PREFIX, HEAD)
+            with self.assertRaisesRegex(ValueError, 'Unexpected distribution file'):
+                r.verify(data, PREFIX, HEAD)
+
     def test_reject_package_before_reserving_a_version(self):
         with patch.dict(os.environ, GITHUB_RUN_ATTEMPT='1'), \
                 patch.object(r, 'api', side_effect=[[], {'artifacts': []}]) as api, \

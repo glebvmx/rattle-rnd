@@ -97,6 +97,10 @@ def check_source_path(path):
 
 def verify(data, prefix, source):
     """Check every path, type, executable flag and Git blob before extraction."""
+    # The exact 0.1.5 source archive contains a historical packaging script.
+    # Its mode and bytes still have to match the pinned Git tree below.
+    frozen = (source == SOURCE and prefix == MODULE + '-' + FIRST
+              and hashlib.sha256(data).hexdigest() == SHA256)
     expected = {}
     for row in git('ls-tree', '-rz', source).split(b'\0'):
         if not row:
@@ -104,7 +108,8 @@ def verify(data, prefix, source):
         meta, path = row.decode().split('\t', 1)
         mode, kind, oid = meta.split()
         require(kind == 'blob' and mode in ('100644', '100755'), path)
-        check_source_path(path)
+        if not (frozen and path == 'packaging/debian/build-deb.sh'):
+            check_source_path(path)
         expected[prefix + '/' + path] = (mode, oid)
     with tarfile.open(fileobj=io.BytesIO(data), mode='r:gz') as archive:
         require(archive.pax_headers.get('comment') == source, 'Wrong archive commit')

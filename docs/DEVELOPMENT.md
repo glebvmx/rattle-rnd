@@ -14,12 +14,18 @@ Use the [Rattle fork](https://github.com/glebvmx/rattle) for the compiler,
 Bazel rules, standard library and logic. The LZ4 release contains source
 and proofs. Keep the toolchain outside this checkout.
 
-For a prepared sibling checkout at `../rattle`, run these commands in
-a fresh checkout of the decoder or an unpacked source release.
+For 0.1.6 use the [pinned fork revision](https://github.com/glebvmx/rattle/tree/3237c1496bb7566637d2bacf51c67d8c984d4e56)
+and the matching compiler from the original verification. From a fresh
+decoder checkout or unpacked source release, check the prepared sibling
+tree at `../rattle` before linking it.
 
 ```sh
+set -e
+test "$(git -C ../rattle rev-parse HEAD)" = 3237c1496bb7566637d2bacf51c67d8c984d4e56
 test -f ../rattle/rattle/MODULE.bazel
 test -x ../rattle/rattle/build/rattle
+echo 'f33002fbf311d44a0c1d4df229dbcbed5bdb06e401a992fb12f615fdc35747e0  ../rattle/rattle/build/rattle' |
+  sha256sum --check --strict
 mkdir -p vendor
 ln -s ../../rattle/rattle vendor/rattle
 ```
