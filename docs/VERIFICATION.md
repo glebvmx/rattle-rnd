@@ -55,7 +55,7 @@ The bulk step applies `stripe` twice in order, then advances by 64. A step begin
 
 ## Checking a release
 
-The [workflow](../.github/workflows/ci.yml) restores the pinned Rattle compiler and matching toolchain sources. [Input hashes](../delivery/inputs.sha256) cover crate sources, declarations, specs, proofs, the migration crate and the reference build script.
+The [workflow](../.github/workflows/ci.yml) checks out the [pinned Rattle sources](https://github.com/glebvmx/rattle/tree/3237c1496bb7566637d2bacf51c67d8c984d4e56) from the fork. The 0.1.6 checks still use the archived compiler as a temporary test input. [Setup](../ci/setup_rattle.sh) checks both the package and executable digests. Only the LZ4 source archive goes to the release. [Input hashes](../delivery/inputs.sha256) cover crate sources, declarations, specs, proofs, the migration crate and the reference build script.
 
 The [proof rule](../ci/check.bzl) requests the library's contracts, theorem checks and typing through Rattle's proof provider. CI compares [three output digests](../delivery/proofs.sha256) with the verified values.
 

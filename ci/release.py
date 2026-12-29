@@ -87,8 +87,20 @@ def source_for(version, head, publishing=False):
     return source
 
 
+def check_source_path(path):
+    # Tracked LFS pointers or placeholders can look like plain text.
+    name = path.lower()
+    require(not name.startswith(('vendor/', 'packaging/debian/'))
+            and not name.endswith(('.deb', '.rpm', '.exe', '.tar.xz')),
+            f'Unexpected distribution file {path}')
+
+
 def verify(data, prefix, source):
     """Check every path, type, executable flag and Git blob before extraction."""
+    # The exact 0.1.5 source archive contains a historical packaging script.
+    # Its mode and bytes still have to match the pinned Git tree below.
+    frozen = (source == SOURCE and prefix == MODULE + '-' + FIRST
+              and hashlib.sha256(data).hexdigest() == SHA256)
     expected = {}
     for row in git('ls-tree', '-rz', source).split(b'\0'):
         if not row:
@@ -96,6 +108,8 @@ def verify(data, prefix, source):
         meta, path = row.decode().split('\t', 1)
         mode, kind, oid = meta.split()
         require(kind == 'blob' and mode in ('100644', '100755'), path)
+        if not (frozen and path == 'packaging/debian/build-deb.sh'):
+            check_source_path(path)
         expected[prefix + '/' + path] = (mode, oid)
     with tarfile.open(fileobj=io.BytesIO(data), mode='r:gz') as archive:
         require(archive.pax_headers.get('comment') == source, 'Wrong archive commit')
@@ -148,6 +162,10 @@ def package(version, prefix, source):
         previous = api(f'actions/artifacts?name=source-{version}')['artifacts']
         require(not previous and not git('tag', '-l', 'v' + version),
                 'Version already reserved. Reuse the original release run')
+        # Reject package paths before consuming the single draft reservation.
+        for path in git('ls-tree', '-rz', '--name-only', source).split(b'\0'):
+            if path:
+                check_source_path(path.decode())
         # Keep this reservation even after Actions artifacts or runs expire.
         run = os.environ['GITHUB_RUN_ID']
         link = f'[Release run](https://github.com/{REPO}/actions/runs/{run})'

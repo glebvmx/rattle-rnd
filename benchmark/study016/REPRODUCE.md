@@ -13,7 +13,7 @@ Use absolute paths for the directory variables and a full commit ID for the revi
 | `BLOOD`, `RND` | Clean Git checkouts of the pinned Blood revision and this project |
 | `WORK` | New experiment directory outside both checkouts |
 | `SAVED` | Retained `base/` executables, `tools/` helpers and `silesia.tgz` |
-| `SDK` | Pinned Bazel 9.3.1 executable named `bazel`, Rattle source archive named `toolchain.tar.gz` and `compiler.deb` |
+| `SDK` | Pinned Bazel 9.3.1 executable named `bazel`, Rattle source archive named `toolchain.tar.gz` and the retained compiler executable named `rattle` |
 | `CONTROL`, `HOLDOUT_BASE` | Independent raw files and packs, and the original v0.1.5 holdout `bazel-bin` directory |
 | `CANDIDATE` | Git commit of the selected experimental decoder |
 
@@ -78,22 +78,21 @@ sha256sum --check --strict run/final.sha256
 
 For a **new experiment** with changed decoder inputs, reserve a distinct identifier and save the input digests before building. These are benchmark programs in an isolated tree. This step does not package or publish a library release.
 
-The [pinned SDK inputs](https://github.com/glebvmx/blood-lz4/blob/a67d63c8ddcc3800ba5642ac06f1a2a0830063f7/cmd/rattlesetup/main.go) use Rattle source commit `3237c1496bb7566637d2bacf51c67d8c984d4e56`. The checked compiler executable comes from the existing binary package.
+The [pinned SDK inputs](https://github.com/glebvmx/blood-lz4/blob/a67d63c8ddcc3800ba5642ac06f1a2a0830063f7/cmd/rattlesetup/main.go) use Rattle source commit `3237c1496bb7566637d2bacf51c67d8c984d4e56`. The historical experiment requires the original compiler executable. Verify its digest before use.
 
 ```bash
 (cd "$SDK" && sha256sum --check --strict <<'PINS'
 7f775b54bbec487efaf0f49ccda1d2ed02cd34f582edfdd6aeeec76e39ef585c  bazel
 4e5d430bc3da0ac290af65d97899923e08cb2941e95258d198666c8b752446f0  toolchain.tar.gz
-172a04715f6b81da1eb25130a6d928dc976da7d3830767499f71b110fd500505  compiler.deb
+f33002fbf311d44a0c1d4df229dbcbed5bdb06e401a992fb12f615fdc35747e0  rattle
 PINS
 )
 mkdir proof run/toolchain
 git -C "$RND" archive "$CANDIDATE" | tar -xf - -C proof
 tar -xzf "$SDK/toolchain.tar.gz" --strip-components=1 -C run/toolchain
-dpkg-deb -x "$SDK/compiler.deb" run/compiler
-echo 'f33002fbf311d44a0c1d4df229dbcbed5bdb06e401a992fb12f615fdc35747e0  run/compiler/usr/bin/rattle' |
+install -Dm755 "$SDK/rattle" run/toolchain/rattle/build/rattle
+echo 'f33002fbf311d44a0c1d4df229dbcbed5bdb06e401a992fb12f615fdc35747e0  run/toolchain/rattle/build/rattle' |
   sha256sum --check --strict
-install -Dm755 run/compiler/usr/bin/rattle run/toolchain/rattle/build/rattle
 mkdir -p proof/vendor
 ln -s "$WORK/run/toolchain/rattle" proof/vendor/rattle
 cp -R "$BLOOD/bench/rattle" proof/blood_lz4_runner
