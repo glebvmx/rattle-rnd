@@ -32,7 +32,8 @@ jobs:
       - name: Verify source inputs without a Git index
         run: |
           tree=$(mktemp -d)
-          git archive HEAD | tar -x -C "$tree"
+          # The release export deliberately leaves out developer inputs.
+          git checkout-index --all --prefix="$tree/"
           bash "$tree/ci/check_inputs.sh"
           for path in src/unlisted.rt benchmark/study016/internal/unlisted.go; do
             touch "$tree/$path"

@@ -1,0 +1,12 @@
+# git archive and the registry's provenance check export the same module.
+* export-ignore
+/BUILD.bazel -export-ignore
+/MODULE.bazel -export-ignore
+/LICENSE -export-ignore
+/NOTICE -export-ignore
+/src -export-ignore
+/specs -export-ignore
+/proofs -export-ignore
+/src/lib.rt -export-ignore
+/specs/*.antt -export-ignore
+/proofs/*.antt -export-ignore

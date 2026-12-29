@@ -22,6 +22,15 @@ BLOB = '5199c57dc23b403ca23834d76efcfe6c402f8690'
 SHA256 = 'bf1fa61d833a95829ea82f4f4b0f98b2a9881d53ee5d7588972c68b6361b1b0c'
 DRAFT = 500858635
 
+# Review changes to the export and its independent inventory together.
+LIBRARY = {
+    'BUILD.bazel', 'MODULE.bazel', 'LICENSE', 'NOTICE', 'src/lib.rt',
+    'proofs/Invariants.antt', 'proofs/Lib.antt', 'proofs/Lz4.antt',
+    'proofs/Parsing.antt', 'proofs/Takes.antt',
+    'specs/Lib.antt', 'specs/Lz4.antt', 'specs/Parser.antt',
+    'specs/Strict.antt', 'specs/Trace.antt', 'specs/Window.antt',
+}
+
 
 def require(condition, message):
     if not condition:
@@ -95,6 +104,17 @@ def check_source_path(path):
             f'Unexpected distribution file {path}')
 
 
+def check_export(source):
+    """Check Git attributes before reserving the only build of this version."""
+    paths = git('ls-tree', '-rz', '--name-only', source).decode().split('\0')[:-1]
+    for path in paths:
+        check_source_path(path)
+    attrs = git('check-attr', '--source=' + source, '-z', 'export-ignore', '--',
+                *paths, 'src', 'specs', 'proofs').decode().split('\0')[:-1]
+    exported = {path for path, value in zip(attrs[::3], attrs[2::3]) if value != 'set'}
+    require(exported == LIBRARY | {'src', 'specs', 'proofs'}, 'Wrong library export')
+
+
 def verify(data, prefix, source):
     """Check every path, type, executable flag and Git blob before extraction."""
     # The exact 0.1.5 source archive contains a historical packaging script.
@@ -110,22 +130,35 @@ def verify(data, prefix, source):
         require(kind == 'blob' and mode in ('100644', '100755'), path)
         if not (frozen and path == 'packaging/debian/build-deb.sh'):
             check_source_path(path)
+        if not frozen:
+            if path not in LIBRARY:
+                continue
+            require(mode == '100644', f'Executable library file {path}')
         expected[prefix + '/' + path] = (mode, oid)
+    if not frozen:
+        require(len(expected) == len(LIBRARY), 'Incomplete library tree')
+    dirs = {prefix, prefix + '/specs', prefix + '/proofs', prefix + '/src'}
     with tarfile.open(fileobj=io.BytesIO(data), mode='r:gz') as archive:
         require(archive.pax_headers.get('comment') == source, 'Wrong archive commit')
         for item in archive:
             path = item.name
             if item.isdir():
                 require(path.split('/')[0] == prefix and '..' not in path.split('/'), path)
+                if not frozen:
+                    require(path in dirs, f'Unexpected directory {path}')
+                    dirs.remove(path)
                 continue
             require(item.isfile() and path in expected, f'Unexpected archive member {path}')
             mode, oid = expected.pop(path)
             require(bool(item.mode & 0o111) == (mode == '100755'), path)
+            if not frozen:
+                require(item.size <= 1048576 and not item.mode & 0o7000, path)
             content = archive.extractfile(item).read()
+            require(not content.startswith(b'version https://git-lfs.github.com/spec/v1'), path)
             require(b'\0' not in content and (mode != '100755' or content.startswith(b'#!')), path)
             content.decode('utf-8')
             require(content == git('cat-file', 'blob', oid), f'Changed file {path}')
-    require(not expected, 'Archive omits tracked files')
+    require(not expected, 'Archive omits required files')
 
 
 def releases_for(version):
@@ -162,10 +195,7 @@ def package(version, prefix, source):
         previous = api(f'actions/artifacts?name=source-{version}')['artifacts']
         require(not previous and not git('tag', '-l', 'v' + version),
                 'Version already reserved. Reuse the original release run')
-        # Reject package paths before consuming the single draft reservation.
-        for path in git('ls-tree', '-rz', '--name-only', source).split(b'\0'):
-            if path:
-                check_source_path(path.decode())
+        check_export(source)
         # Keep this reservation even after Actions artifacts or runs expire.
         run = os.environ['GITHUB_RUN_ID']
         link = f'[Release run](https://github.com/{REPO}/actions/runs/{run})'
@@ -230,6 +260,11 @@ def publish(version, prefix, source, data):
 
 
 def main():
+    if sys.argv[1] == 'verify-archive':
+        path, prefix, sha = sys.argv[2:]
+        require(git('rev-parse', 'HEAD').decode().strip() == sha, 'Wrong checkout')
+        verify(Path(path).read_bytes(), prefix, sha)
+        return
     version = os.environ['VERSION']
     source = source_for(version, os.environ['GITHUB_SHA'], publishing=sys.argv[1] == 'publish')
     prefix = MODULE + '-' + version

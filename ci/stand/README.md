@@ -51,8 +51,16 @@ differential test against liblz4.
 For offline work, set BAZEL_CACHE to a populated repository cache and
 BAZEL_ROOT to a private output root. Put the pinned Bazel executable at
 `/usr/bin/bazel`. Set LZ4_REFERENCE_DIR to a directory with the two upstream
-C inputs pinned by [build.sh](../../benchmark/build.sh). On the stand the frozen source checks always require retained Bazel
-results. To require the same for a direct local check set REQUIRE_RETAINED=1.
+C inputs pinned by [build.sh](../../benchmark/build.sh). Provide the original 0.1.4 source archive via
+`LZ4_V014_ARCHIVE` or the repository cache. The script checks its digest
+before injecting it into the migration test.
+
+The stand requires retained Bazel results by default. For the first
+verification of the reviewed 0.1.7 inputs only, reserve the run and use
+`REQUIRE_RETAINED=0 /opt/stand-verifier/gate verify`. Preserve the same
+checkout path and output root for the merge check. All subsequent source
+checks must reuse the recorded results. To require reuse in a direct local
+check set REQUIRE_RETAINED=1.
 Missing or stale targets or test results stop the check.
 Do not regenerate a missing release or compiler. For a future change to the
 build inputs, review the new inputs and pins together.
@@ -66,7 +74,10 @@ source checks, the operator can authorize its first consumer test with
 `REQUIRE_RETAINED=0 /opt/stand-verifier/gate verify "$ARCHIVE"` using
 EXPECTED_SHA, SHA256 and GITHUB_RUN_ID from the approved run.
 The consumer uses a temporary file registry, an isolated Bazel output base
-and the new version's included proof manifest. Preserve the receipt, then
+and the reviewed control A proof manifest from the checkout. The verifier
+compares the 16 files with the approved commit. The same checkout supplies
+the ten native tests, Bazel version and lock file. Only the decoder module
+comes from the pinned archive. Preserve the receipt, then
 reuse the matching status on retry. Do not repeat the test for delivery.
 
 For the [published 0.1.6 archive](https://github.com/glebvmx/rattle-rnd/releases/tag/v0.1.6)

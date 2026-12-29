@@ -49,13 +49,21 @@ class Checks(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     r.green(HEAD, 'push')
 
+    def test_export(self):
+        r.check_export('HEAD')
+
     def test_archive(self):
-        index = b'100644 blob oid\tfile\0'
+        names = sorted(r.LIBRARY)
+        index = b''.join(b'100644 blob oid\t' + name.encode() + b'\0'
+                         for name in names + ['docs/measurements/data.csv', 'ci/check.sh'])
         with patch.object(r, 'git', side_effect=lambda op, *args: index if op == 'ls-tree' else DATA):
-            data = sample(['file'])
+            data = sample(names)
             r.verify(data, PREFIX, HEAD)
-            for bad in (sample(['file', 'file']), sample(['../file']), sample([]),
-                        sample(['file'], mode=0o755), sample(['file'], kind=tarfile.SYMTYPE)):
+            for bad in (sample(names + ['LICENSE']), sample(names + ['../file']),
+                        sample(names + ['docs/measurements/data.csv']), sample(names + ['ci/check.sh']),
+                        sample(names + ['src/extra.rt']), sample(names + ['docs/'], kind=tarfile.DIRTYPE),
+                        sample(names[:-1]), sample([n for n in names if n != 'NOTICE']),
+                        sample(names, mode=0o755), sample(names, kind=tarfile.SYMTYPE)):
                 with self.assertRaises(ValueError):
                     r.verify(bad, PREFIX, HEAD)
             with self.assertRaises(ValueError):
@@ -152,7 +160,7 @@ class Checks(unittest.TestCase):
             return b''
         with patch.object(r, 'api', api), patch.object(r, 'git', side_effect=git) as calls, \
                 patch.object(r.subprocess, 'check_output', return_value=b'{"versions":[]}'), \
-                patch.object(r, 'verify'):
+                patch.object(r, 'check_export'), patch.object(r, 'verify'):
             archive, release_id = r.package('0.1.6', PREFIX, HEAD)
             self.assertEqual(release_id, 42)
             self.assertIn(hashlib.sha256(archive).hexdigest(), drafts[0]['body'])

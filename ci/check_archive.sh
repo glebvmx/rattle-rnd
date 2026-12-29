@@ -33,32 +33,17 @@ printf '%s  source.tar.gz\n' "$2" | sha256sum --strict --check -
 prefix=$(tar -tzf source.tar.gz | sed -n '1s|/$||p')
 [[ $prefix =~ ^rattle_lz4_block-([0-9]+\.[0-9]+\.[0-9]+)$ ]]
 version=${BASH_REMATCH[1]}
-# Only consume the version under review. Authenticate the immutable release
-# before extracting any files or invoking code from the archive.
-grep -Fxq "    version = \"$version\"," "$repo/MODULE.bazel"
-# The immutable 0.1.6 tarball predates the fork's compiler. Its original
-# proof manifest stays in the archive. Require the separately reviewed A pins.
-pins="$work/$prefix/delivery/proofs.sha256"
+# Control A uses the reviewed proof pins outside the published module.
+pins="$repo/ci/stand/proofs.sha256"
+go run "$repo/ci/stand/pins/main.go" "$pins"
 if [[ $version == 0.1.6 ]]; then
     test "$2" = 5ca3b500e570c30591fcb7cc2a1ed37093e79dd6d2bd3d1212ca865d0c08dd8b
     if [[ -z $evidence ]]; then
         echo "Published 0.1.6 requires a retained evidence audit. No new consumer run." >&2
         exit 1
     fi
-    pins="$repo/ci/stand/proofs.sha256"
-elif [[ -n $evidence || ${REQUIRE_RETAINED:-1} != 0 ]]; then
-    echo "No retained consumer evidence for this version. Refusing to build." >&2
-    exit 1
-fi
-tar -xzf source.tar.gz
-test ! -e "$prefix/docs/kernel_lz4_decompress.c"
-for path in benchmark/lz4.{c,h} benchmark/lz4_reference.{c,h} docs/lz4_Block_format.md \
-            specs/V014{Lz4,Parser,Strict}.antt migration/specs/V014{Lz4,Parser,Strict}.antt vendor; do
-    test ! -e "$prefix/$path"
-done
-bash "$prefix/ci/check_inputs.sh"
-go run "$repo/ci/stand/pins/main.go" "$pins"
-if [[ -n $evidence ]]; then
+    tar -xzf source.tar.gz
+    bash "$prefix/ci/check_inputs.sh"
     (
         cd "$evidence"
         sha256sum --strict --check <<'HISTORY'
@@ -73,18 +58,29 @@ HISTORY
     exit 0
 fi
 
+if [[ -n $evidence || ${REQUIRE_RETAINED:-1} != 0 ]]; then
+    echo "No retained consumer evidence for this version. Refusing to build." >&2
+    exit 1
+fi
+grep -Fxq "    version = \"$version\"," "$repo/MODULE.bazel"
+# Verify the exact reviewed blobs before Bazel extracts anything. The test
+# driver and lock file belong to the independent consumer, outside the tar.
+(
+    cd "$repo"
+    python3 -B ci/release.py verify-archive "$work/source.tar.gz" "$prefix" "${EXPECTED_SHA:?}"
+)
 module=registry/modules/rattle_lz4_block
 mkdir -p "$module/$version" probe
 echo '{}' >registry/bazel_registry.json
 printf '{"versions":["%s"],"yanked_versions":{}}\n' "$version" >"$module/metadata.json"
-cp "$prefix/MODULE.bazel" "$module/$version/"
+cp "$repo/MODULE.bazel" "$module/$version/"
 integrity=$(openssl dgst -sha256 -binary source.tar.gz | openssl base64 -A)
 cat >"$module/$version/source.json" <<JSON
 {"url":"file://$work/source.tar.gz","integrity":"sha256-$integrity","strip_prefix":"$prefix"}
 JSON
 
-cp "$prefix/.bazelversion" "$prefix/MODULE.bazel.lock" probe/
-cp -R "$prefix/ci/src" "$prefix/ci/proofs" probe/
+cp "$repo/.bazelversion" "$repo/MODULE.bazel.lock" probe/
+cp -R "$repo/ci/src" "$repo/ci/proofs" probe/
 cd probe
 cat >.bazelrc <<RC
 common --registry=file://$work/registry
