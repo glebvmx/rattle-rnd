@@ -65,22 +65,38 @@ jobs:
   proofs:
     name: The implementation and its proofs
     needs: sources
+    if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
       contents: read
       statuses: read
     steps:
+      - name: Require all source checks
+        env:
+          SOURCES: ${{ needs.sources.result }}
+        run: test "$SOURCES" = success
+      # Execute only the reviewed reader. The candidate supplies data.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          repository: glebvmx/rattle-rnd
+          ref: 85f89b33c54362499a1de2a671e6bebb1e88a09b
           persist-credentials: false
+      - name: Read the candidate manifest without checking out candidate code
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = 85f89b33c54362499a1de2a671e6bebb1e88a09b
+          [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]]
+          git fetch --no-tags --depth=1 origin "$EXPECTED_SHA"
+          test "$(git rev-parse FETCH_HEAD)" = "$EXPECTED_SHA"
+          test "$(git cat-file -t "$EXPECTED_SHA:ci/stand/proofs.sha256")" = blob
+          git show "$EXPECTED_SHA:ci/stand/proofs.sha256" > ci/stand/proofs.sha256
       - name: Require stand verification of this exact commit
         env:
           EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           GH_TOKEN: ${{ github.token }}
           GOTOOLCHAIN: local
           GOPROXY: "off"
-        run: |
-          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
-          go run ci/stand/gate.go wait
+          GOWORK: "off"
+        run: go run ci/stand/gate.go wait

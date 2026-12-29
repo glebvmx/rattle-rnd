@@ -69,3 +69,10 @@ result times out, and a failure, different author or different digest blocks
 the job. A successful status is the maintainer's attestation of the logs.
 This process relies on the operator and the maintainer's GitHub account.
 No automated network connection to the stand is required.
+
+The final job checks the source job's result even when it failed. It runs the
+reader from a reviewed commit and reads only the proof manifest as data from
+the candidate. When changing the reader, review the new implementation
+independently before changing the workflow pin. The repository's main branch
+must also require the external `rattle/stand` status independently of the
+candidate workflow.
