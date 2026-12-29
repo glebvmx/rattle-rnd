@@ -1,0 +1,178 @@
+diff --git a/proofs/Invariants.antt b/proofs/Invariants.antt
+index 0a8c1122188131775dfc7ae12ed822e6163f26f7..324fb3675608fb117a87c6a55ab07cedb6996923 100644
+--- a/proofs/Invariants.antt
++++ b/proofs/Invariants.antt
+@@ -28,18 +28,26 @@ copy = record {
+       × s.args.end ≤ s.pos;
+ }
+
++-- The usable displacement is a multiple of the original period, and the
++-- corresponding source still starts in the periodic part of the dictionary.
++abbrev Period : List ℕ → ℕ → ℕ → List ℕ → ℕ → ℕ → Type 0
++Period raw start d now pos back =
++    Tile raw start d now pos × start ≤ pos × back ≤ pos
++    × start + back ≤ pos + d × ((m : ℕ) × (back ≡ m * d))
++
++abbrev pub widen : given.widen-given
++widen = record {
++  seed = λ s. Period s.args.window.old s.args.end s.args.distance s.window.old s.pos s.back;
++  bulk = λ s.
++      Period s.args.window.old s.args.end s.args.distance s.window.old s.pos s.back
++      × (s.pos < s.limit → 128 ≤ s.back);
++}
++
+ abbrev pub expand : given.expand-given
+ expand = record {
+-  seed = λ s.
+-      Tile s.args.window.old s.args.end s.args.distance s.window.old s.pos
+-      × s.args.end ≤ s.pos × s.back ≤ s.pos
+-      × s.args.end + s.back ≤ s.pos + s.args.distance
+-      × ((m : ℕ) × (s.back ≡ m * s.args.distance));
++  seed = λ s. Period s.args.window.old s.args.end s.args.distance s.window.old s.pos s.back;
+   bulk = λ s.
+-      Tile s.args.window.old s.args.end s.args.distance s.window.old s.pos
+-      × s.args.end ≤ s.pos × s.back ≤ s.pos
+-      × s.args.end + s.back ≤ s.pos + s.args.distance
+-      × ((m : ℕ) × (s.back ≡ m * s.args.distance))
++      Period s.args.window.old s.args.end s.args.distance s.window.old s.pos s.back
+       × (s.pos < s.limit → 32 ≤ s.back);
+ }
+
+diff --git a/proofs/Lz4.antt b/proofs/Lz4.antt
+index a0b17626c7ce1bf4efbb36807706db6f31e6aa1a..4fc76108a4868da79aa56cc764a1a9bb5b6304ec 100644
+--- a/proofs/Lz4.antt
++++ b/proofs/Lz4.antt
+@@ -219,6 +219,36 @@ copy_short-returns-clause-written p =
+         p.lane.ensures.value in
+     grind_qf
+
++pub widen-seed-preserved : needs.widen-seed-preserved-goal
++widen-seed-preserved p =
++    let (ready, _, _, _, (m, multiple)) = p.seed.invariant in
++    let a = p.args in
++    let step = stripe a.window.old a.end a.distance omega omega ready m
++        (p.seed.pos - p.seed.back) p.min.result omega omega omega omega omega p.lane.ensures.value in
++    elim p.if-pos-back.branch [
++      | inl doubled ↦
++          (rw p.pos.is step, omega, omega, omega, (m + m, omega (add-mul m m a.distance)))
++      | inr kept ↦ (rw p.pos.is step, omega, omega, omega, (m, omega))
++    ]
++
++pub widen-bulk-preserved : needs.widen-bulk-preserved-goal
++widen-bulk-preserved p =
++    let ((ready, _, _, _, periods), full) = p.bulk.invariant in
++    let enough = full omega in
++    let a = p.args in
++    let h = stripe a.window.old a.end a.distance omega omega ready periods.0
++        (p.bulk.pos - p.seed.back) 32 omega omega omega omega omega p.lane-2.ensures.value in
++    let next = stripe a.window.old a.end a.distance omega omega h periods.0
++        (p.bulk.pos + 32 - p.seed.back) 32 omega omega omega omega omega p.lane-3.ensures.value in
++    ((λ i lt. next i omega, omega, omega, omega, periods), λ left. enough)
++
++pub widen-returns-clause-written : needs.widen-returns-clause-written-goal
++widen-returns-clause-written p =
++    let a = p.args in
++    let result = finish a.window.old a.end a.distance omega omega omega a.run _ _
++        p.bulk.invariant.0.0 omega omega in
++    rw (p.end-window, p.limit.is) result
++
+ pub expand-seed-init : needs.expand-seed-init-goal
+ expand-seed-init p =
+     (seed p.args.window.old p.args.end p.args.distance omega omega, omega, omega, omega, (1, sym (one-mul _)))
+@@ -234,22 +264,21 @@ expand-seed-preserved p =
+
+ pub expand-bulk-init : needs.expand-bulk-init-goal
+ expand-bulk-init p =
+-    let (step, a, b, c, m) = p.seed.invariant in
+-    (step, a, b, c, m, λ left. grind_qf)
++    (p.seed.invariant, λ left. grind_qf)
+
+ pub expand-bulk-preserved : needs.expand-bulk-preserved-goal
+ expand-bulk-preserved p =
+-    let (ready, _, _, _, periods, full) = p.bulk.invariant in
++    let ((ready, _, _, _, periods), full) = p.bulk.invariant in
+     let enough = full omega in
+     let next = stripe p.args.window.old p.args.end p.args.distance omega omega ready periods.0
+         (p.bulk.pos - p.seed.back) 32 omega omega omega omega omega p.lane-2.ensures.value in
+-    (rw p.pos.is next, omega, omega, omega, periods, λ left. enough)
++    ((rw p.pos.is next, omega, omega, omega, periods), λ left. enough)
+
+ pub expand-returns-clause-written : needs.expand-returns-clause-written-goal
+ expand-returns-clause-written p =
+     let a = p.args in
+     let result = finish a.window.old a.end a.distance omega omega omega a.run _ _
+-        p.bulk.invariant.0 omega omega in
++        p.bulk.invariant.0.0 omega omega in
+     rw (p.end-window, p.limit.is) result
+
+ mod _ where
+diff --git a/src/lib.rt b/src/lib.rt
+index 1d2e6ddc665d2115b64ea96405c622292bd907f8..b6b378dc5e00495fa928039f46734ecd7c26b174 100644
+--- a/src/lib.rt
++++ b/src/lib.rt
+@@ -161,8 +161,8 @@ fn copy_short(window: &mut [u8], end: usize, run: usize, distance: usize) -> usi
+     next_end
+ }
+
+-/// A distant source permits two ordered lane loads per iteration.
+-/// For a narrow dictionary, first construct a lane of valid history.
++/// Use a wider displacement on long matches from nearby history.
++/// Keep the short-period and single-byte paths for the other cases.
+ #[inline(always)]
+ fn copy(window: &mut [u8], end: usize, run: usize, distance: usize) -> usize
+     requires room { end + run + 64 ≤ length window.old }
+@@ -170,7 +170,7 @@ fn copy(window: &mut [u8], end: usize, run: usize, distance: usize) -> usize
+     ensures end { result ≡ end + run }
+     ensures written { take result window.new ≡ twin.copy_back run distance (take end window.old) }
+ {
+-    if distance < 32 {
++    if distance < 64 {
+         return expand(window, end, run, distance);
+     }
+     let limit = end + run;
+@@ -183,6 +183,35 @@ fn copy(window: &mut [u8], end: usize, run: usize, distance: usize) -> usize
+     limit
+ }
+
++/// Double the displacement only when two full periods are in the prefix.
++/// Each displacement is a multiple of the original distance, even when a
++/// lane crosses a period boundary. The tail may use the usual 64-byte slack.
++#[inline(never)]
++fn widen(window: &mut [u8], end: usize, run: usize, distance: usize) -> usize
++    requires room { end + run + 64 ≤ length window.old }
++    requires distance { 1 ≤ distance × distance ≤ end }
++    ensures end { result ≡ end + run }
++    ensures written { take result window.new ≡ twin.copy_back run distance (take end window.old) }
++{
++    let limit = end + run;
++    let base = end - distance;
++    let mut pos = end;
++    let mut back = distance;
++    'seed: while back < 128 && pos < limit {
++        lane(window, pos, back);
++        pos += back.min(32);
++        if pos - base >= back * 2 {
++            back *= 2;
++        }
++    }
++    'bulk: while pos < limit {
++        lane(window, pos, back);
++        lane(window, pos + 32, back);
++        pos += SLACK;
++    }
++    limit
++}
++
+ /// Expand the existing period until a full lane can be committed. After
+ /// that point a fixed displacement works for the entire remaining match.
+ #[inline(never)]
+@@ -198,6 +227,9 @@ fn expand(window: &mut [u8], end: usize, run: usize, distance: usize) -> usize
+         window[end..limit].fill(value);
+         return limit;
+     }
++    if run >= 256 {
++        return widen(window, end, run, distance);
++    }
+     let mut pos = end;
+     let mut back = distance;
+     'seed: while back < 32 && pos < limit {

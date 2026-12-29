@@ -1,0 +1,5 @@
+decoder,workload,samples,perf_report_samples,lost_samples,runner_leaf_samples,runner_leaf_pct,flame_svg,folded
+rattle,json,934,934,0,919,98.394,flame/rattle-json.svg,flame/rattle-json.folded
+rattle,logs,992,992,0,975,98.286,flame/rattle-logs.svg,flame/rattle-logs.folded
+rattle,repetitive,603,603,0,587,97.347,flame/rattle-repetitive.svg,flame/rattle-repetitive.folded
+rattle,silesia,993,993,0,978,98.489,flame/rattle-silesia.svg,flame/rattle-silesia.folded

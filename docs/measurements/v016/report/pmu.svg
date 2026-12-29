@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="724" viewBox="0 0 1100 724" role="img">
+<title>Rattle CPU events  /  1 MiB · Normal</title><desc>User-space process counts per decoded byte · 3 runs per event group · separate scales from zero · CPU 19</desc>
+<rect width="100%" height="100%" fill="#f3f6fa"/>
+<g font-family="DejaVu Sans, sans-serif" font-size="14" style="font-variant-numeric:tabular-nums">
+<text x="30" y="42" font-size="26" fill="#17283f">Rattle CPU events  /  1 MiB · Normal</text>
+<text x="30" y="73" font-size="15" fill="#50647d">User-space process counts per decoded byte · 3 runs per event group · separate scales from zero · CPU 19</text>
+<rect x="30" y="93" width="23" height="12" rx="3" fill="#536b91"/>
+<text x="62" y="105" font-size="15" fill="#17283f">Rattle 0.1.5</text>
+<rect x="210" y="93" width="23" height="12" rx="3" fill="#00776d"/>
+<text x="242" y="105" font-size="15" fill="#17283f">Rattle candidate</text>
+<rect x="25" y="124" width="518" height="282" rx="3" fill="white"/>
+<text x="39" y="152" font-size="17" fill="#17283f">cycles / B</text>
+<text x="39" y="192" font-size="14" fill="#17283f">repetitive</text>
+<rect x="139" y="169" width="166" height="13" rx="3" fill="#536b91"/>
+<text x="435" y="180" font-size="14" fill="#17283f">0.6713</text>
+<rect x="139" y="190" width="20" height="13" rx="3" fill="#00776d"/>
+<text x="435" y="201" font-size="14" fill="#17283f">0.08018</text>
+<text x="39" y="252" font-size="14" fill="#17283f">json</text>
+<rect x="139" y="229" width="113" height="13" rx="3" fill="#536b91"/>
+<text x="435" y="240" font-size="14" fill="#17283f">0.4553</text>
+<rect x="139" y="250" width="89" height="13" rx="3" fill="#00776d"/>
+<text x="435" y="261" font-size="14" fill="#17283f">0.3597</text>
+<text x="39" y="312" font-size="14" fill="#17283f">silesia</text>
+<rect x="139" y="289" width="286" height="13" rx="3" fill="#536b91"/>
+<text x="435" y="300" font-size="14" fill="#17283f">1.155</text>
+<rect x="139" y="310" width="225" height="13" rx="3" fill="#00776d"/>
+<text x="435" y="321" font-size="14" fill="#17283f">0.9085</text>
+<text x="39" y="372" font-size="14" fill="#17283f">logs</text>
+<rect x="139" y="349" width="260" height="13" rx="3" fill="#536b91"/>
+<text x="435" y="360" font-size="14" fill="#17283f">1.051</text>
+<rect x="139" y="370" width="171" height="13" rx="3" fill="#00776d"/>
+<text x="435" y="381" font-size="14" fill="#17283f">0.6927</text>
+<rect x="555" y="124" width="518" height="282" rx="3" fill="white"/>
+<text x="569" y="152" font-size="17" fill="#17283f">ls_bad_status2.stli_other / B</text>
+<text x="569" y="192" font-size="14" fill="#17283f">repetitive</text>
+<rect x="669" y="169" width="286" height="13" rx="3" fill="#536b91"/>
+<text x="965" y="180" font-size="14" fill="#17283f">0.1082</text>
+<rect x="669" y="190" width="10" height="13" rx="3" fill="#00776d"/>
+<text x="965" y="201" font-size="14" fill="#17283f">0.003632</text>
+<text x="569" y="252" font-size="14" fill="#17283f">json</text>
+<rect x="669" y="229" width="16" height="13" rx="3" fill="#536b91"/>
+<text x="965" y="240" font-size="14" fill="#17283f">0.006059</text>
+<rect x="669" y="250" width="18" height="13" rx="3" fill="#00776d"/>
+<text x="965" y="261" font-size="14" fill="#17283f">0.006887</text>
+<text x="569" y="312" font-size="14" fill="#17283f">silesia</text>
+<rect x="669" y="289" width="38" height="13" rx="3" fill="#536b91"/>
+<text x="965" y="300" font-size="14" fill="#17283f">0.01426</text>
+<rect x="669" y="310" width="47" height="13" rx="3" fill="#00776d"/>
+<text x="965" y="321" font-size="14" fill="#17283f">0.01763</text>
+<text x="569" y="372" font-size="14" fill="#17283f">logs</text>
+<rect x="669" y="349" width="11" height="13" rx="3" fill="#536b91"/>
+<text x="965" y="360" font-size="14" fill="#17283f">0.004047</text>
+<rect x="669" y="370" width="14" height="13" rx="3" fill="#00776d"/>
+<text x="965" y="381" font-size="14" fill="#17283f">0.005154</text>
+<rect x="25" y="418" width="518" height="282" rx="3" fill="white"/>
+<text x="39" y="446" font-size="17" fill="#17283f">instructions / B</text>
+<text x="39" y="486" font-size="14" fill="#17283f">repetitive</text>
+<rect x="139" y="463" width="15" height="13" rx="3" fill="#536b91"/>
+<text x="435" y="474" font-size="14" fill="#17283f">0.1455</text>
+<rect x="139" y="484" width="15" height="13" rx="3" fill="#00776d"/>
+<text x="435" y="495" font-size="14" fill="#17283f">0.1454</text>
+<text x="39" y="546" font-size="14" fill="#17283f">json</text>
+<rect x="139" y="523" width="143" height="13" rx="3" fill="#536b91"/>
+<text x="435" y="534" font-size="14" fill="#17283f">1.393</text>
+<rect x="139" y="544" width="143" height="13" rx="3" fill="#00776d"/>
+<text x="435" y="555" font-size="14" fill="#17283f">1.392</text>
+<text x="39" y="606" font-size="14" fill="#17283f">silesia</text>
+<rect x="139" y="583" width="247" height="13" rx="3" fill="#536b91"/>
+<text x="435" y="594" font-size="14" fill="#17283f">2.404</text>
+<rect x="139" y="604" width="248" height="13" rx="3" fill="#00776d"/>
+<text x="435" y="615" font-size="14" fill="#17283f">2.41</text>
+<text x="39" y="666" font-size="14" fill="#17283f">logs</text>
+<rect x="139" y="643" width="286" height="13" rx="3" fill="#536b91"/>
+<text x="435" y="654" font-size="14" fill="#17283f">2.779</text>
+<rect x="139" y="664" width="286" height="13" rx="3" fill="#00776d"/>
+<text x="435" y="675" font-size="14" fill="#17283f">2.779</text>
+<rect x="555" y="418" width="518" height="282" rx="3" fill="white"/>
+<text x="569" y="446" font-size="17" fill="#17283f">branch-misses / B</text>
+<text x="569" y="486" font-size="14" fill="#17283f">repetitive</text>
+<rect x="669" y="463" width="0" height="13" rx="3" fill="#536b91"/>
+<text x="965" y="474" font-size="14" fill="#17283f">1.137e-05</text>
+<rect x="669" y="484" width="0" height="13" rx="3" fill="#00776d"/>
+<text x="965" y="495" font-size="14" fill="#17283f">3.529e-06</text>
+<text x="569" y="546" font-size="14" fill="#17283f">json</text>
+<rect x="669" y="523" width="2" height="13" rx="3" fill="#536b91"/>
+<text x="965" y="534" font-size="14" fill="#17283f">0.0001001</text>
+<rect x="669" y="544" width="2" height="13" rx="3" fill="#00776d"/>
+<text x="965" y="555" font-size="14" fill="#17283f">0.0001005</text>
+<text x="569" y="606" font-size="14" fill="#17283f">silesia</text>
+<rect x="669" y="583" width="284" height="13" rx="3" fill="#536b91"/>
+<text x="965" y="594" font-size="14" fill="#17283f">0.01421</text>
+<rect x="669" y="604" width="286" height="13" rx="3" fill="#00776d"/>
+<text x="965" y="615" font-size="14" fill="#17283f">0.01432</text>
+<text x="569" y="666" font-size="14" fill="#17283f">logs</text>
+<rect x="669" y="643" width="46" height="13" rx="3" fill="#536b91"/>
+<text x="965" y="654" font-size="14" fill="#17283f">0.002291</text>
+<rect x="669" y="664" width="43" height="13" rx="3" fill="#00776d"/>
+<text x="965" y="675" font-size="14" fill="#17283f">0.002143</text>
+</g></svg>

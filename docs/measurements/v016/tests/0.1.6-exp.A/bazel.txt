@@ -1,0 +1,6 @@
+Target //reuse:reuse up-to-date:
+INFO: Build completed successfully, 65 total actions
+Target //ci:decode_test up-to-date:
+INFO: Build completed successfully, 23 total actions
+//ci:decode_test                                                         PASSED in 0.0s
+Executed 1 out of 1 test: 1 test passes.

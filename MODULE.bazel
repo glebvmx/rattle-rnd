@@ -2,7 +2,7 @@
 
 module(
     name = "rattle_lz4_block",
-    version = "0.1.5",
+    version = "0.1.6",
 )
 
 bazel_dep(name = "rattle")

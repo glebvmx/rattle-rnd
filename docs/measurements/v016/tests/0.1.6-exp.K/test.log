@@ -1,0 +1,14 @@
+exec ${PAGER:-/usr/bin/less} "$0" || exit 1
+Executing tests from //ci:decode_test
+-----------------------------------------------------------------------------
+ok      decode_cases::preview_every_second_token
+ok      decode_cases::reject_bad_second_offsets_then_reuse
+ok      decode_cases::paired_input_and_output_limits
+ok      decode_cases::strict_last_match_boundary
+ok      decode_cases::strict_literal_only
+ok      decode_cases::strict_end_grid
+ok      decode_cases::strict_last_match_after_preview
+ok      decode_cases::strict_window_slack_and_reuse
+ok      decode_cases::periodic_lanes
+ok      decode_cases::long_period_then_short_match
+10 passed, 0 failed

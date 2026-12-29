@@ -255,3 +255,52 @@ fn periodic_lanes() {
         }
     }
 }
+
+#[test]
+fn long_period_then_short_match() {
+    // The second match reads the first match's last four bytes, one new
+    // literal and three bytes of its own output before the final literals.
+    for d in [1usize, 3, 15, 31, 32, 33, 55, 56, 57, 63, 64, 65, 127, 128, 129] {
+        for n in [127usize, 128, 129, 255, 256, 257, 511, 512, 513, 4095, 4096, 4097] {
+            let mut input = vec![0xffu8, 114];
+            input.extend(0u8..129);
+            input.extend_from_slice(&[d as u8, 0]);
+            let mut extra = n - 19;
+            while extra >= 255 {
+                input.push(255);
+                extra -= 255;
+            }
+            input.push(extra as u8);
+            input.extend_from_slice(b"\x14!\x05\x00\x50tail!");
+
+            let mut expected: Vec<u8> = (0u8..129).collect();
+            for i in 0..n {
+                expected.push((129 - d + i % d) as u8);
+            }
+            expected.push(b'!');
+            for _ in 0..8 {
+                let b = expected[expected.len() - 5];
+                expected.push(b);
+            }
+            expected.extend_from_slice(b"tail!");
+            let size = expected.len();
+            for slack in [63usize, 64, 65] {
+                for strict in [false, true] {
+                    let mut out = vec![0xadu8; size + slack];
+                    let before = (out.len(), out.capacity(), out.as_ptr());
+                    let got = if strict {
+                        lz4::decode_strict_into(&input, &mut out)
+                    } else {
+                        lz4::decode_into(&input, &mut out)
+                    };
+                    assert_eq!(got, Some(size));
+                    assert_eq!(&out[..size], &expected[..]);
+                    if slack >= 64 {
+                        assert_eq!(before, (out.len(), out.capacity(), out.as_ptr()));
+                        assert!(out[size + 64..].iter().all(|&b| b == 0xad));
+                    }
+                }
+            }
+        }
+    }
+}

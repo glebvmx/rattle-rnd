@@ -1,0 +1,5 @@
+_fstat;[unknown];[unknown];[unknown];[unknown];[unknown];[unknown] 1
+_start;[unknown] 1
+_start;[unknown];[unknown];[unknown];[unknown];[unknown] 3
+_start;[unknown];[unknown];[unknown];[unknown];[unknown];[unknown];[unknown];[unknown];[unknown];[unknown] 2
+lz4::decode_into 903

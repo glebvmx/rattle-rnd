@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1.6
+
+- Increase the copy distance on long, overlapping matches from nearby history. Keep the single-byte fill, paired sequence parser, six API contracts, 64-byte slack and both ending policies.
+- Prove that doubling the distance preserves the original period, source bounds and logical output in AnTT. Continue to check equivalence with both 0.1.4 models.
+- Exercise the transition to bulk copying, dirty windows, truncated blocks and malformed offsets. Add Go differential tests and replay the performance measurements in CI.
+- Publish the [English study](docs/performance.md) and [Russian study](docs/performance.ru.md) with paired results, PMU evidence, assembly and instructions to reproduce the experiments.
+
 ## v0.1.5
 
 - Parse literal runs with a single bounds check. Both modes share the LZ4 sequence grammar and the proof of periodic match copying.
