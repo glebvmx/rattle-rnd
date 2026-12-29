@@ -25,13 +25,9 @@ printf '%s  source.tar.gz\n' "$2" | sha256sum --strict --check -
 prefix=$(tar -tzf source.tar.gz | sed -n '1s|/$||p')
 [[ $prefix =~ ^rattle_lz4_block-([0-9]+\.[0-9]+\.[0-9]+)$ ]]
 version=${BASH_REMATCH[1]}
-tar -xzf source.tar.gz
-test ! -e "$prefix/docs/kernel_lz4_decompress.c"
-for path in benchmark/lz4.{c,h} benchmark/lz4_reference.{c,h} docs/lz4_Block_format.md \
-            specs/V014{Lz4,Parser,Strict}.antt migration/specs/V014{Lz4,Parser,Strict}.antt vendor; do
-    test ! -e "$prefix/$path"
-done
-bash "$prefix/ci/check_inputs.sh"
+# Only consume the version under review. Authenticate the immutable release
+# before extracting any files or invoking code from the archive.
+grep -Fxq "    version = \"$version\"," "$repo/MODULE.bazel"
 # The immutable 0.1.6 tarball predates the fork's compiler. Its original
 # proof manifest stays in the archive. Require the separately reviewed A pins.
 pins="$work/$prefix/delivery/proofs.sha256"
@@ -39,6 +35,13 @@ if [[ $version == 0.1.6 ]]; then
     test "$2" = 5ca3b500e570c30591fcb7cc2a1ed37093e79dd6d2bd3d1212ca865d0c08dd8b
     pins="$repo/ci/stand/proofs.sha256"
 fi
+tar -xzf source.tar.gz
+test ! -e "$prefix/docs/kernel_lz4_decompress.c"
+for path in benchmark/lz4.{c,h} benchmark/lz4_reference.{c,h} docs/lz4_Block_format.md \
+            specs/V014{Lz4,Parser,Strict}.antt migration/specs/V014{Lz4,Parser,Strict}.antt vendor; do
+    test ! -e "$prefix/$path"
+done
+bash "$prefix/ci/check_inputs.sh"
 
 module=registry/modules/rattle_lz4_block
 mkdir -p "$module/$version" probe
