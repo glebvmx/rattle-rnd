@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -130,36 +131,54 @@ func (r request) wait(token string, limit time.Duration) error {
 	}
 }
 
-// The operator runs only an independently reviewed checkout without
-// credentials. Print a receipt only after the checks and a second tree check.
-func (r request) verify(file string) error {
+// On the isolated Linux stand the operator mounts reviewed binaries read-only
+// outside both checkouts. Never bootstrap the first check from candidate files.
+func preflight(sha string) error {
+	const source = "3237c1496bb7566637d2bacf51c67d8c984d4e56"
+	const control = "d1f3a4fe775e090cf5aea9930d5a35e694679372661772f3e90e0321d9f6937f"
 	if os.Getenv("GH_TOKEN") != "" || os.Getenv("GITHUB_TOKEN") != "" {
 		return fmt.Errorf("no GitHub tokens on the stand")
 	}
-	clean := func() error {
-		head, err := exec.Command("git", "rev-parse", "HEAD").Output()
-		if err != nil || strings.TrimSpace(string(head)) != r.sha {
-			return fmt.Errorf("checkout differs from expected SHA")
-		}
-		state, err := exec.Command("git", "status", "--porcelain", "--untracked-files=all").Output()
-		if err != nil || len(state) != 0 {
-			return fmt.Errorf("stand needs a clean checkout")
-		}
-		return nil
+	if exe, err := os.Executable(); err != nil || exe != "/opt/stand-verifier/gate" {
+		return fmt.Errorf("use the external stand verifier")
 	}
-	if err := clean(); err != nil {
-		return err
+	if !regexp.MustCompile("^[0-9a-f]{40}$").MatchString(sha) {
+		return fmt.Errorf("invalid commit")
 	}
+	path, err := filepath.EvalSymlinks("vendor/rattle")
+	if err != nil || filepath.Base(path) != "rattle" {
+		return fmt.Errorf("missing toolchain")
+	}
+	root := filepath.Dir(path)
+	for _, tree := range []struct{ path, commit string }{{".", sha}, {root, source}} {
+		head, err := exec.Command("git", "--no-replace-objects", "-C", tree.path, "rev-parse", "HEAD").Output()
+		if err != nil || strings.TrimSpace(string(head)) != tree.commit {
+			return fmt.Errorf("wrong revision in %s", tree.path)
+		}
+	}
+	check := exec.Command("/opt/stand-verifier/check-tree", root, source)
+	check.Stderr = os.Stderr
+	if err := check.Run(); err != nil {
+		return fmt.Errorf("stand tree check: %w", err)
+	}
+	if h, err := digest("vendor/rattle/build/rattle"); err != nil || h != control {
+		return fmt.Errorf("wrong control A")
+	}
+	return nil
+}
+
+// Only the trusted verifier writes the receipt to stdout.
+func (r request) verify(file string) error {
 	args := []string{"ci/check.sh"}
 	if file != "" {
 		args = []string{"ci/check_archive.sh", file, os.Getenv("SHA256")}
 	}
 	cmd := exec.Command("bash", args...)
-	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
 	if err := cmd.Run(); err != nil {
 		return err
 	}
-	if err := clean(); err != nil {
+	if err := preflight(r.sha); err != nil {
 		return err
 	}
 	if file != "" {
@@ -180,7 +199,13 @@ func main() {
 	if len(os.Args) == 3 {
 		file, pin, run = os.Args[2], os.Getenv("SHA256"), os.Getenv("GITHUB_RUN_ID")
 	}
-	want, err := wanted(os.Getenv("EXPECTED_SHA"), file, pin, run)
+	sha := os.Getenv("EXPECTED_SHA")
+	if os.Args[1] == "verify" {
+		if err := preflight(sha); err != nil {
+			log.Fatal(err)
+		}
+	}
+	want, err := wanted(sha, file, pin, run)
 	if err != nil {
 		log.Fatal(err)
 	}

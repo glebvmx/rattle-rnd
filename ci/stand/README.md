@@ -7,19 +7,43 @@ GitHub credentials, receives no workflow jobs and never publishes a binary.
 
 ## Commit checks
 
-Use a clean checkout of the independently reviewed head. After a merge use
-the actual merge commit. Never run unreviewed pull request code on the stand.
-Provision [the external toolchain](../../docs/DEVELOPMENT.md#building),
-GCC, Python 3, Go and Bazel 9.3.1. Keep all logs outside the checkout.
+Use fresh, operator-controlled Git metadata and a clean checkout of the
+independently reviewed head. After a merge use the actual merge commit.
+Never run unreviewed pull request code on the stand. Provision
+[the external toolchain](../../docs/DEVELOPMENT.md#building), GCC, Python 3,
+Go and Bazel 9.3.1. Keep all logs outside the checkout.
+
+Provision the two verifier programs once, from an independently approved
+full commit ID in a trusted clone. Use a clean environment. Set VERIFIER_SHA
+to that ID, and V to an empty directory outside both checkouts.
 
 ```sh
-export EXPECTED_SHA=$(git rev-parse HEAD)
-go run ci/stand/gate.go verify
+set -eu
+git --no-replace-objects show "${VERIFIER_SHA:?}:ci/stand/gate.go" > "${V:?}/gate.go"
+git --no-replace-objects show "$VERIFIER_SHA:ci/stand/tree/main.go" > "$V/tree.go"
+(
+    cd "$V"
+    export GOENV=off GOWORK=off GOPROXY=off GOTOOLCHAIN=local GO111MODULE=off CGO_ENABLED=0
+    go build -trimpath -o gate gate.go
+    go build -trimpath -o check-tree tree.go
+    sha256sum gate check-tree
+)
 ```
 
-Compare EXPECTED_SHA with the full SHA under review before starting.
-The operator command checks the revision and clean tree before and after
-[ci/check.sh](../check.sh). It checks both delivery manifests, the toolchain
+Record the verifier revision and hashes separately. Mount that directory
+read-only at /opt/stand-verifier in the isolated environment, verify those
+hashes and exclude concurrent writers. Set EXPECTED_SHA to the full commit
+ID under review from outside the checkout. Run from the candidate root.
+
+```sh
+export EXPECTED_SHA="${EXPECTED_SHA:?}"
+/opt/stand-verifier/gate verify
+```
+
+The external verifier checks both revisions, compares both working trees
+directly with Git objects and hashes the compiler before executing any
+candidate code and again after [ci/check.sh](../check.sh).
+It checks both delivery manifests, the toolchain
 and its actual Bazel copy, all three proof digests, both migration theorems,
 the native tests, the program verdicts, the Python suites and the Go
 differential test against liblz4.
@@ -43,7 +67,7 @@ run the following from the current checkout.
 ```sh
 export SHA256=5ca3b500e570c30591fcb7cc2a1ed37093e79dd6d2bd3d1212ca865d0c08dd8b
 export GITHUB_RUN_ID=52547786603
-go run ci/stand/gate.go verify ../rattle_lz4_block-0.1.6.tar.gz
+/opt/stand-verifier/gate verify ../rattle_lz4_block-0.1.6.tar.gz
 ```
 
 The external consumer uses a temporary file registry before the Central
@@ -53,7 +77,8 @@ proof manifest. Never repackage a published version.
 
 ## Recording a result
 
-After a successful run and review of the logs, the maintainer records a
+Require exit status zero and a single receipt on standard output. Review
+the logs on standard error. The maintainer then records a
 GitHub commit status for **exactly** the SHA and context printed on the
 final Verified line. The description must match the rest of that line.
 
