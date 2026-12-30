@@ -75,6 +75,10 @@ downloader requires a completed successful workflow. The manual
 original package job, ZIP, tarball and Git tree independently. Run it on
 `main` once, after checking for an existing verified ZIP. It has read-only
 repository permissions and leaves the original release and statuses alone.
+If the run stops after storing the ZIP, retry the failed job in that same
+run. It rechecks the original and reuses its own unexpired copy only when
+the source, size and digest match. An existing copy from a different run
+stops the job. Use that run's result if it succeeded.
 
 Use the successful verification run and its artifact ID to download
 `verified-source-0.1.7.zip`. Require 30,253 bytes and SHA-256

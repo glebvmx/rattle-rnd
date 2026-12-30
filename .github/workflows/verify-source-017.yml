@@ -31,6 +31,7 @@ jobs:
           ref: ${{ env.SOURCE }}
           persist-credentials: false
       - name: Check the original package job and its retained artifact
+        id: check
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -63,7 +64,22 @@ jobs:
                   and item['digest'] == 'sha256:' + env['ZIP_SHA256'], 'Wrong source artifact')
           green(source, 'push')
           previous = api('actions/artifacts?name=' + env['OUTPUT_ZIP'])
-          require(previous['total_count'] == 0, 'Check the existing verified ZIP before retrying')
+          require(previous['total_count'] == len(previous['artifacts']) <= 1,
+                  'Ambiguous verified ZIP history')
+          if previous['artifacts']:
+              saved, = previous['artifacts']
+              owner = saved['workflow_run']
+              require(int(env['GITHUB_RUN_ATTEMPT']) > 1
+                      and owner['id'] == int(env['GITHUB_RUN_ID'])
+                      and owner['head_sha'] == env['GITHUB_SHA']
+                      and owner['repository_id'] == owner['head_repository_id'] == 1503308665
+                      and saved['name'] == env['OUTPUT_ZIP'] and not saved['expired']
+                      and saved['size_in_bytes'] == item['size_in_bytes']
+                      and saved['digest'] == item['digest'],
+                      'Only the same run can resume with its exact verified ZIP')
+              print('Reusing verified ZIP', saved['id'])
+              with open(env['GITHUB_OUTPUT'], 'a') as output:
+                  print('reuse=true', file=output)
           PY
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
@@ -71,6 +87,7 @@ jobs:
           run-id: ${{ env.ORIGINAL_RUN }}
           artifact-ids: ${{ env.ORIGINAL_ARTIFACT }}
           path: retained
+          merge-multiple: true
           skip-decompress: true
           digest-mismatch: error
       - name: Check both digests and compare every library file with Git
@@ -102,12 +119,14 @@ jobs:
           PY
       - name: Retain the original ZIP without another archive layer
         id: retain
+        if: steps.check.outputs.reuse != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           path: ${{ env.OUTPUT_ZIP }}
           archive: false
           if-no-files-found: error
       - name: Check the retained ZIP digest
+        if: steps.check.outputs.reuse != 'true'
         env:
           DIGEST: ${{ steps.retain.outputs.artifact-digest }}
-        run: test "$DIGEST" = "$ZIP_SHA256"
+        run: test "${DIGEST#sha256:}" = "$ZIP_SHA256"
