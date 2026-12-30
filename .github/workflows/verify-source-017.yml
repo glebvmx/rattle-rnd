@@ -1,0 +1,113 @@
+name: Verify the retained 0.1.7 source for the stand
+
+on:
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: verify-source-017
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: >-
+      github.repository_id == '1503308665' && github.ref == 'refs/heads/main' &&
+      github.actor_id == '40228716' && github.triggering_actor == 'glebvmx'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      SOURCE: 6f380435b3feea960158384f89211cbb3f9a83fe
+      ORIGINAL_RUN: '52619233405'
+      ORIGINAL_ARTIFACT: '18186730719'
+      ZIP_SHA256: afbb4b5d7df0d632e3f04d9d7b0dcd22bd9ce840e7c9f946ac87afb9e77b8759
+      TAR_SHA256: 2246b1e0b870167b863a892a487b50f0f0a716a86a28074810d7119d6f1a352f
+      OUTPUT_ZIP: verified-source-0.1.7.zip
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.SOURCE }}
+          persist-credentials: false
+      - name: Check the original package job and its retained artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -B - <<'PY'
+          from os import environ as env
+          from ci.release import api, git, green, require
+
+          source = env['SOURCE']
+          run_id = int(env['ORIGINAL_RUN'])
+          artifact_id = int(env['ORIGINAL_ARTIFACT'])
+          require(git('rev-parse', 'HEAD').decode().strip() == source, 'Wrong checkout')
+          run = api(f'actions/runs/{run_id}/attempts/1')
+          require(run['id'] == run_id and run['run_attempt'] == 1
+                  and run['repository']['id'] == run['head_repository']['id'] == 1503308665
+                  and run['head_branch'] == 'main' and run['head_sha'] == source
+                  and run['event'] == 'workflow_dispatch' and run['actor']['id'] == 40228716
+                  and run['path'] == '.github/workflows/release.yml', 'Wrong release run')
+          job = api('actions/jobs/162829186330')
+          require(job['run_id'] == run_id and job['run_attempt'] == 1
+                  and job['head_sha'] == source and job['name'] == 'package'
+                  and job['status'] == 'completed' and job['conclusion'] == 'success',
+                  'Original package job did not succeed')
+          item = api(f'actions/artifacts/{artifact_id}')
+          origin = item['workflow_run']
+          require(origin['id'] == run_id and origin['head_sha'] == source
+                  and origin['repository_id'] == origin['head_repository_id'] == 1503308665
+                  and item['id'] == artifact_id and item['name'] == 'source-0.1.7'
+                  and job['started_at'] <= item['created_at'] <= job['completed_at']
+                  and not item['expired'] and item['size_in_bytes'] == 30253
+                  and item['digest'] == 'sha256:' + env['ZIP_SHA256'], 'Wrong source artifact')
+          green(source, 'push')
+          previous = api('actions/artifacts?name=' + env['OUTPUT_ZIP'])
+          require(previous['total_count'] == 0, 'Check the existing verified ZIP before retrying')
+          PY
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.ORIGINAL_RUN }}
+          artifact-ids: ${{ env.ORIGINAL_ARTIFACT }}
+          path: retained
+          skip-decompress: true
+          digest-mismatch: error
+      - name: Check both digests and compare every library file with Git
+        run: |
+          python3 -B - <<'PY'
+          from hashlib import sha256
+          from io import BytesIO
+          from os import environ as env
+          from pathlib import Path
+          from zipfile import ZipFile
+          from ci.release import require, verify
+
+          folder = Path('retained')
+          path, = folder.iterdir() if folder.is_dir() else [folder]
+          require(path.is_file() and not path.is_symlink() and path.stat().st_size == 30253,
+                  'Expected one original ZIP')
+          raw = path.read_bytes()
+          require(sha256(raw).hexdigest() == env['ZIP_SHA256'], 'ZIP digest mismatch')
+          prefix = 'rattle_lz4_block-0.1.7'
+          with ZipFile(BytesIO(raw)) as archive:
+              member, = archive.infolist()
+              require(member.filename == prefix + '.tar.gz' and member.file_size <= 150000,
+                      'Unexpected ZIP contents')
+              data = archive.read(member)
+          require(sha256(data).hexdigest() == env['TAR_SHA256'], 'Source digest mismatch')
+          verify(data, prefix, env['SOURCE'])
+          with open(env['OUTPUT_ZIP'], 'xb') as output:
+              output.write(raw)
+          PY
+      - name: Retain the original ZIP without another archive layer
+        id: retain
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          path: ${{ env.OUTPUT_ZIP }}
+          archive: false
+          if-no-files-found: error
+      - name: Check the retained ZIP digest
+        env:
+          DIGEST: ${{ steps.retain.outputs.artifact-digest }}
+        run: test "$DIGEST" = "$ZIP_SHA256"

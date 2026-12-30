@@ -66,6 +66,30 @@ asset, missing original or changed commit requires investigation. Preserve
 the original bytes and digest. The release notes include SHA-256, Bazel
 integrity and the extraction prefix.
 
+### Stand delivery for 0.1.7
+
+The original [release run](https://github.com/glebvmx/rattle-rnd/actions/runs/52619233405)
+stored artifact `18186730719` before the consumer timed out. The operator's
+downloader requires a completed successful workflow. The manual
+[source check](../.github/workflows/verify-source-017.yml) verifies the
+original package job, ZIP, tarball and Git tree independently. Run it on
+`main` once, after checking for an existing verified ZIP. It has read-only
+repository permissions and leaves the original release and statuses alone.
+
+Use the successful verification run and its artifact ID to download
+`verified-source-0.1.7.zip`. Require 30,253 bytes and SHA-256
+`afbb4b5d7df0d632e3f04d9d7b0dcd22bd9ce840e7c9f946ac87afb9e77b8759`.
+Verify the sole member `rattle_lz4_block-0.1.7.tar.gz` against the
+SHA-256 recorded on draft release `503063060`,
+`2246b1e0b870167b863a892a487b50f0f0a716a86a28074810d7119d6f1a352f`.
+For the [stand receipt](../ci/stand/README.md#external-consumer) keep the
+original run ID `52619233405` and source revision
+`6f380435b3feea960158384f89211cbb3f9a83fe`. Only the original Release
+workflow publishes after the consumer passes. Resume its failed jobs as
+described above.
+
+### Historical releases
+
 Version 0.1.5 predates this workflow. It has a pinned [source revision](https://github.com/glebvmx/rattle-rnd/tree/5fdfae7de9def70c0ff9131015d52b8feb4e4057),
 a pre-existing draft and a source archive imported by Git object ID. The
 [release script](../ci/release.py) checks its original SHA-256 and the
